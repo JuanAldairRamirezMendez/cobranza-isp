@@ -1,11 +1,10 @@
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 describe('Modelo de datos Prisma (e2e)', () => {
-  let app: INestApplication<App>;
+  let app: INestApplication;
   let prisma: PrismaService;
 
   beforeAll(async () => {
@@ -19,6 +18,7 @@ describe('Modelo de datos Prisma (e2e)', () => {
   });
 
   beforeEach(async () => {
+    // Limpiar en orden inverso de dependencias
     await prisma.auditoria.deleteMany();
     await prisma.recordatorio.deleteMany();
     await prisma.pago.deleteMany();
@@ -33,24 +33,29 @@ describe('Modelo de datos Prisma (e2e)', () => {
     await app.close();
   });
 
+  function datosClienteBase(sufijo: string) {
+    return {
+      tipoDocumento: 'DNI' as const,
+      documento: `445566${sufijo}`,
+      nombres: `Cliente ${sufijo}`,
+      direccion: `Dirección ${sufijo}`,
+      telefono: `999888${sufijo}`,
+      correo: `cliente${sufijo}@ejemplo.pe`,
+    };
+  }
+
   it('crea relaciones Plan -> Contrato -> Cliente -> Cobro con Decimal(10,2) exacto', async () => {
+    const sufijo = String(Date.now()).slice(-6);
     const plan = await prisma.plan.create({
       data: {
-        nombre: 'Fibra Hogar 100 Mbps',
+        nombre: `Fibra Hogar 100 Mbps Test ${sufijo}`,
         velocidadMbps: 100,
         precioMensual: '79.90',
       },
     });
 
     const cliente = await prisma.cliente.create({
-      data: {
-        tipoDocumento: 'DNI',
-        documento: '44556677',
-        nombres: 'Lucía Paredes',
-        direccion: 'Av. Túpac Amaru 120, Comas',
-        telefono: '999888777',
-        correo: 'lucia.paredes@ejemplo.pe',
-      },
+      data: datosClienteBase(sufijo),
     });
 
     const contrato = await prisma.contrato.create({
@@ -75,30 +80,24 @@ describe('Modelo de datos Prisma (e2e)', () => {
   });
 
   it('rechaza documentos de cliente duplicados y cobros duplicados por periodo (P2002)', async () => {
+    const sufijo = String(Date.now()).slice(-6);
     const plan = await prisma.plan.create({
       data: {
-        nombre: 'Fibra Pyme 200 Mbps',
+        nombre: `Fibra Pyme 200 Mbps Test ${sufijo}`,
         velocidadMbps: 200,
         precioMensual: '129.00',
       },
     });
 
     const cliente = await prisma.cliente.create({
-      data: {
-        tipoDocumento: 'DNI',
-        documento: '10203040',
-        nombres: 'Carlos Quispe',
-        direccion: 'Jr. Unión 45, Independencia',
-        telefono: '988777666',
-        correo: 'carlos.quispe@ejemplo.pe',
-      },
+      data: datosClienteBase(sufijo),
     });
 
     await expect(
       prisma.cliente.create({
         data: {
           tipoDocumento: 'DNI',
-          documento: '10203040',
+          documento: `445566${sufijo}`, // mismo documento
           nombres: 'Duplicado',
           direccion: 'Otra dirección',
           telefono: '911222333',
@@ -128,7 +127,7 @@ describe('Modelo de datos Prisma (e2e)', () => {
       prisma.cobro.create({
         data: {
           contratoId: contrato.id,
-          periodo: '2026-11',
+          periodo: '2026-11', // mismo periodo
           monto: '129.00',
           fechaVencimiento: new Date('2026-11-10T23:59:59.000Z'),
         },
