@@ -4,7 +4,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build
+RUN npx prisma generate && npm run build
 
 # ---- Etapa 2: imagen final (solo lo necesario para ejecutar) ----
 FROM node:22-alpine AS runtime

@@ -20,10 +20,14 @@ npm install
 npm run start:dev
 ```
 
-## Pruebas
+## Pruebas y base de datos
 ```bash
-npm test          # unitarias
-npm run test:e2e  # extremo a extremo
+npx prisma migrate deploy                     # aplica migraciones en BD local
+DB_NAME=cobranza_test npx prisma migrate deploy  # prepara BD de pruebas e2e
+npm test                                      # unitarias
+npm run test:e2e                              # extremo a extremo (usa cobranza_test)
+npm run lint                                  # linter
+npm run build                                 # compilación
 ```
 
 ## Estado

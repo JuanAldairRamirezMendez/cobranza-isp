@@ -20,8 +20,10 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
   y afectan la meta RPO/RTO del informe; verificar en la documentación de Railway.
 - Se quitó la telemetría de terceros (NestJS Observe) que traía el scaffold: no se pidió.
 - Facturación electrónica SUNAT fuera del MVP.
+- Prisma 7.10.1 con `@prisma/adapter-pg` y `prisma.config.ts`; pruebas e2e aisladas en base `cobranza_test`.
 
 ## Avance
 - [x] Slice 0: base NestJS + /health + Docker
-- [ ] 1 Datos (Prisma) · 2 Clientes/Planes · 3 Cobros · 4 Pagos
+- [x] Slice 1: Datos (Prisma 7.10.1 + esquema + migración inicial)
+- [ ] 2 Clientes/Planes · 3 Cobros · 4 Pagos
 - [ ] 5 Seguridad (JWT/roles) · 6 Recordatorios · 7 Despliegue en Railway
