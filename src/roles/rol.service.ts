@@ -2,7 +2,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { RolUsuario } from '../generated/prisma/client.js';
+import { RolUsuario } from '@prisma/client';
 
 @Injectable()
 export class RolService {
