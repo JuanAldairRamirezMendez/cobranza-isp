@@ -5,10 +5,19 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { hashearContrasena } from '../src/seguridad/password.util.js';
 
 describe('Pagos (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let token = '';
+
+  const servidor = () => app.getHttpServer();
+  const api = {
+    get: (ruta: string) => request(servidor()).get(ruta).set('Authorization', `Bearer ${token}`),
+    post: (ruta: string) => request(servidor()).post(ruta).set('Authorization', `Bearer ${token}`),
+    put: (ruta: string) => request(servidor()).put(ruta).set('Authorization', `Bearer ${token}`),
+  };
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -18,6 +27,20 @@ describe('Pagos (e2e)', () => {
     app = moduleFixture.createNestApplication();
     await app.init();
     prisma = app.get(PrismaService);
+
+    const admin = await prisma.usuario.create({
+      data: {
+        nombre: 'Admin',
+        correo: `admin-pagos-${Date.now()}@test.pe`,
+        hashContrasena: hashearContrasena('clave-admin'),
+        rol: 'ADMIN',
+      },
+    });
+    const login = await request(servidor())
+      .post('/auth/login')
+      .send({ correo: admin.correo, contrasena: 'clave-admin' })
+      .expect(200);
+    token = login.body.acceso;
   });
 
   beforeEach(async () => {
@@ -68,7 +91,7 @@ describe('Pagos (e2e)', () => {
     });
 
     // 3. Generar cobro PENDIENTE
-    const { body } = await request(app.getHttpServer())
+    const { body } = await api
       .post('/cobros/generar')
       .send({ periodo: '2026-11' });
 
@@ -76,7 +99,7 @@ describe('Pagos (e2e)', () => {
     const cobroId = body.cobros[0].id;
 
     // 4. Registrar pago total
-    const { body: pagoBody } = await request(app.getHttpServer())
+    const { body: pagoBody } = await api
       .post('/pagos')
       .send({
         cobroId,
@@ -88,7 +111,7 @@ describe('Pagos (e2e)', () => {
     expect(pagoBody.pago.monto).toBe('79.90');
 
     // 5. Verificar que el cobro quedó PAGADO
-    const cobroActualizado = await request(app.getHttpServer())
+    const cobroActualizado = await api
       .get(`/cobros/${cobroId}`);
 
     expect(cobroActualizado.body.estado).toBe('PAGADO');
@@ -118,7 +141,7 @@ describe('Pagos (e2e)', () => {
     });
 
     // 3. Generar cobro PENDIENTE
-    const { body } = await request(app.getHttpServer())
+    const { body } = await api
       .post('/cobros/generar')
       .send({ periodo: '2026-11' });
 
@@ -126,7 +149,7 @@ describe('Pagos (e2e)', () => {
     const cobroId = body.cobros[0].id;
 
     // 4. Registrar pago parcial (solo la mitad)
-    const { body: pagoBody1 } = await request(app.getHttpServer())
+    const { body: pagoBody1 } = await api
       .post('/pagos')
       .send({
         cobroId,
@@ -138,13 +161,13 @@ describe('Pagos (e2e)', () => {
     expect(pagoBody1.pago.monto).toBe('64.50');
 
     // 5. Verificar que el cobro quedó PARCIAL
-    const cobroActualizado1 = await request(app.getHttpServer())
+    const cobroActualizado1 = await api
       .get(`/cobros/${cobroId}`);
 
     expect(cobroActualizado1.body.estado).toBe('PARCIAL');
 
     // 6. Registrar segundo pago para completar
-    const { body: pagoBody2 } = await request(app.getHttpServer())
+    const { body: pagoBody2 } = await api
       .post('/pagos')
       .send({
         cobroId,
@@ -155,7 +178,7 @@ describe('Pagos (e2e)', () => {
     expect(pagoBody2.ok).toBe(true);
 
     // 7. Verificar que el cobro quedó PAGADO
-    const cobroActualizado2 = await request(app.getHttpServer())
+    const cobroActualizado2 = await api
       .get(`/cobros/${cobroId}`);
 
     expect(cobroActualizado2.body.estado).toBe('PAGADO');
@@ -185,12 +208,12 @@ describe('Pagos (e2e)', () => {
     });
 
     // 3. Generar cobro PENDIENTE
-    const { body } = await request(app.getHttpServer())
+    const { body } = await api
       .post('/cobros/generar')
       .send({ periodo: '2026-11' });
 
     // 4. Intentar registrar pago mayor al monto (usar ID del cobro generado)
-    const { status } = await request(app.getHttpServer())
+    const { status } = await api
       .post('/pagos')
       .send({
         cobroId: body.cobros[0].id,

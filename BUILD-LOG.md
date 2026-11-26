@@ -14,3 +14,55 @@ Estado: DONE
 Remediación de hallazgos: ninguna
 Reversión: git revert del commit del slice 1; en PostgreSQL eliminar las 8 tablas y 8 enums creados por 20261126044702_inicio o restaurar respaldo previo.
 Notas: Se usa Prisma 7.10.1 (estable; v8 aún en RC). Las pruebas e2e usan DB_NAME=cobranza_test para no alterar datos de desarrollo.
+
+## [BUILD] SLICE-2 — 2026-11-26 — Clientes, Planes y Contratos (CRUD)
+Tipo: BUILD_SLICE
+Referencias del plan: RF-02, RF-03, RNF-01, RNF-02
+Referencias de auditoría: ninguna
+Alcance: CRUD de planes, clientes y contratos mínimos con validación, paginación e inactivación (sin borrado físico).
+Cambios: src/planes/*, src/clientes/*, src/contratos/*, src/salud/salud.module.ts, src/test-support.ts, test (e2e de clientes/planes/contratos integrados en cobros/pagos).
+Comandos: npm run build; npm run test:e2e.
+Verificación: build PASS (exit 0); e2e PASS. (Nota: este slice llegó sin commit desde la sesión previa; se registra ahora.)
+Estado: DONE
+Remediación de hallazgos: ninguna
+Reversión: git revert del commit; N/A (no hay migración nueva en este slice).
+Notas: Pendiente de auditoría; validación de frontera y códigos 400/409/422 a verificar por AUDIT.
+
+## [BUILD] SLICE-3 — 2026-11-26 — Cobros (generación mensual idempotente)
+Tipo: BUILD_SLICE
+Referencias del plan: RF-04, RNF-03
+Referencias de auditoría: ninguna
+Alcance: Generación mensual de cobros con idempotencia (ÚNICO contrato+periodo), omisión de contratos no ACTIVOS y cálculo de fechaVencimiento con meses cortos.
+Cambios: src/cobros/*, test/cobros.e2e-spec.ts.
+Comandos: npm run test:e2e.
+Verificación: e2e PASS (idempotencia, meses cortos, omisión de estados).
+Estado: DONE
+Remediación de hallazgos: ninguna
+Reversión: git revert del commit; N/A.
+Notas: Llegó sin commit desde la sesión previa; se registra ahora. La generación manual quedó restringida a ADMIN en el slice 5.
+
+## [BUILD] SLICE-4 — 2026-11-26 — Pagos (parcial/total, transacción)
+Tipo: BUILD_SLICE
+Referencias del plan: RF-05, RNF-03, RNF-05
+Referencias de auditoría: ninguna
+Alcance: Registro de pagos con transacción, actualización de estado del cobro (PENDIENTE/PARCIAL/PAGADO) y rechazo de pagos que exceden el saldo.
+Cambios: src/pagos/*, test/pagos.e2e-spec.ts.
+Comandos: npm run test:e2e.
+Verificación: e2e PASS (parcial, total, exceso rechazado).
+Estado: DONE
+Remediación de hallazgos: ninguna
+Reversión: git revert del commit; N/A.
+Notas: Llegó sin commit desde la sesión previa; se registra ahora. Concurrencia (dos pagos simultáneos) a verificar por AUDIT.
+
+## [BUILD] SLICE-5 — 2026-11-26 — Seguridad (JWT guard global + @Public, hash, roles)
+Tipo: BUILD_SLICE
+Referencias del plan: RF-06, RNF-01, RNF-04, RNF-05
+Referencias de auditoría: ninguna
+Alcance: Autenticación JWT con guard global (denegar por defecto) y @Public() para /health y /auth/login; autorización por rol con @Roles(); hash de contraseñas con scrypt (node:crypto, sin dependencia nueva); ConfigService exige JWT_SECRET (>=32 car.) sin valor por defecto; semilla de admin desde entorno (scripts/seed-admin.mjs, `npm run seed:admin`).
+Cambios: src/auth/public.decorator.ts, src/auth/roles.decorator.ts, src/seguridad/*, src/config/config.service.ts, src/roles/roles.module.ts, src/salud/salud.controller.ts, src/cobros/cobros.controller.ts, src/prisma/prisma.service.ts (void $connect), scripts/seed-admin.mjs, package.json, .env.example, vitest.config.e2e.ts, test/seguridad.e2e-spec.ts, test/cobros.e2e-spec.ts, test/pagos.e2e-spec.ts, AGENTS.md.
+Comandos: npm run build; npm test; npm run test:e2e; npm run lint.
+Verificación: build PASS (exit 0); unit PASS (2/2); e2e PASS (25/25); lint PASS (exit 0, solo warnings preexistentes).
+Estado: DONE
+Remediación de hallazgos: ninguna
+Reversión: git revert del commit; N/A (sin migración nueva).
+Notas: Reemplaza la implementación previa (secreto por defecto, sin guard global, contraseñas en texto plano). JWT_SECRET obligatorio: la app no arranca sin él. Hash scrypt evita dependencias de terceros. Auditoría pendiente (roles finos de Gerencia/Auditor y throttler quedan [PROPUESTO]).

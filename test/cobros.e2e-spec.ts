@@ -6,10 +6,20 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { EnumEstadoContrato } from '../src/contratos/contratos.service.js';
+import { hashearContrasena } from '../src/seguridad/password.util.js';
 
 describe('Cobros (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  let token = '';
+
+  // Cliente con Authorization ya fijado (estas rutas están protegidas por el guard global).
+  const servidor = () => app.getHttpServer();
+  const api = {
+    get: (ruta: string) => request(servidor()).get(ruta).set('Authorization', `Bearer ${token}`),
+    post: (ruta: string) => request(servidor()).post(ruta).set('Authorization', `Bearer ${token}`),
+    put: (ruta: string) => request(servidor()).put(ruta).set('Authorization', `Bearer ${token}`),
+  };
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -19,6 +29,20 @@ describe('Cobros (e2e)', () => {
     app = moduleFixture.createNestApplication();
     await app.init();
     prisma = app.get(PrismaService);
+
+    const admin = await prisma.usuario.create({
+      data: {
+        nombre: 'Admin',
+        correo: `admin-cobros-${Date.now()}@test.pe`,
+        hashContrasena: hashearContrasena('clave-admin'),
+        rol: 'ADMIN',
+      },
+    });
+    const login = await api
+      .post('/auth/login')
+      .send({ correo: admin.correo, contrasena: 'clave-admin' })
+      .expect(200);
+    token = login.body.acceso;
   });
 
   beforeEach(async () => {
@@ -30,7 +54,6 @@ describe('Cobros (e2e)', () => {
     await prisma.contrato.deleteMany();
     await prisma.cliente.deleteMany();
     await prisma.plan.deleteMany();
-    await prisma.usuario.deleteMany();
   });
 
   afterAll(async () => {
@@ -73,14 +96,14 @@ describe('Cobros (e2e)', () => {
   }
 
   async function generarCobros(periodo: string) {
-    return request(app.getHttpServer())
+    return api
       .post('/cobros/generar')
       .send({ periodo })
       .expect(201);
   }
 
   async function listarCobros(query: string) {
-    return request(app.getHttpServer())
+    return api
       .get(`/cobros${query}`)
       .expect(200);
   }
@@ -225,7 +248,7 @@ describe('Cobros (e2e)', () => {
   });
 
   it('rechaza formato de periodo inválido', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await api
       .post('/cobros/generar')
       .send({ periodo: '2026/11' })
       .expect(400);
@@ -234,7 +257,7 @@ describe('Cobros (e2e)', () => {
   });
 
   it('rechaza mes inválido', async () => {
-    const res = await request(app.getHttpServer())
+    const res = await api
       .post('/cobros/generar')
       .send({ periodo: '2026-13' })
       .expect(400);
@@ -275,7 +298,7 @@ describe('Cobros (e2e)', () => {
     await generarCobros('2026-01');
     await generarCobros('2026-02');
 
-    const res = await request(app.getHttpServer()).get('/cobros/resumen').expect(200);
+    const res = await api.get('/cobros/resumen').expect(200);
     const summary = res.body;
     expect(summary.PENDIENTE).toBe(2);
     expect(summary.total).toBe(2);
@@ -288,7 +311,7 @@ describe('Cobros (e2e)', () => {
 
     const cobro = await prisma.cobro.findFirst({ where: { periodo: '2026-05' } });
 
-    const res = await request(app.getHttpServer()).get(`/cobros/${cobro!.id}`).expect(200);
+    const res = await api.get(`/cobros/${cobro!.id}`).expect(200);
     const body = res.body;
     expect(body.id).toBe(cobro!.id);
     expect(body.contrato).toBeDefined();
@@ -299,6 +322,6 @@ describe('Cobros (e2e)', () => {
   });
 
   it('retorna 404 para cobro inexistente', async () => {
-    const res = await request(app.getHttpServer()).get('/cobros/999999').expect(400); // BadRequestException por no encontrado
+    const res = await api.get('/cobros/999999').expect(400); // BadRequestException por no encontrado
   });
 });

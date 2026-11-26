@@ -44,7 +44,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   static getPrisma() {
     if (!this._prismaInstance) {
       this._prismaInstance = new PrismaClient({ adapter: crearAdapter() });
-      this._prismaInstance.$connect();
+      void this._prismaInstance.$connect();
     }
     return this._prismaInstance;
   }

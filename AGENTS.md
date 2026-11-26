@@ -25,5 +25,8 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 ## Avance
 - [x] Slice 0: base NestJS + /health + Docker
 - [x] Slice 1: Datos (Prisma 7.10.1 + esquema + migración inicial)
-- [ ] 2 Clientes/Planes · 3 Cobros · 4 Pagos
-- [ ] 5 Seguridad (JWT/roles) · 6 Recordatorios · 7 Despliegue en Railway
+- [x] Slice 2: Clientes/Planes/Contratos (CRUD, validación, inactivación)
+- [x] Slice 3: Cobros (generación mensual idempotente, vencimiento meses cortos)
+- [x] Slice 4: Pagos (parcial/total, exceso rechazado, transacción)
+- [x] Slice 5: Seguridad (JWT guard global + @Public, hash scrypt, roles, semilla admin)
+- [ ] 6 Recordatorios · 7 Despliegue en Railway (solo cuando el usuario lo pida)

@@ -1,39 +1,32 @@
 /* Copyright NetAndes Telecom 2026 — Seguridad Controller */
 
-import { Controller, Post, Body, UseGuards, Request, Get, Put, Param, UnauthorizedException } from '@nestjs/common';
-import { JwtAuthGuard } from './jwt-auth.guard.js';
-import { SeguridadService } from './seguridad.service.js';
-import { RolGuard } from './rol.guard.js';
+import { Body, Controller, Get, HttpCode, Post, Put, Param, Req } from '@nestjs/common';
+import { Public } from '../auth/public.decorator.js';
+import { Roles } from '../auth/roles.decorator.js';
+import { SeguridadService, type UsuarioAutenticado } from './seguridad.service.js';
+import type { RolUsuario } from '../generated/prisma/client.js';
+
+type PeticionConUsuario = { user: UsuarioAutenticado };
 
 @Controller('auth')
 export class SeguridadController {
   constructor(private readonly servicio: SeguridadService) {}
 
+  @Public()
   @Post('login')
-  async login(@Body() body: { correo: string; contrasena: string }) {
-    // Buscar usuario por correo
-    const usuario = await this.servicio.prisma.usuario.findUnique({
-      where: { correo: body.correo },
-    });
-
-    if (!usuario || usuario.hashContrasena !== body.contrasena) {
-      throw new UnauthorizedException('Credenciales inválidas');
-    }
-
-    return {
-      acceso: await this.servicio.generarToken(usuario.id, usuario.rol, usuario.correo),
-    };
+  @HttpCode(200)
+  async login(@Body() cuerpo: { correo: string; contrasena: string }) {
+    return this.servicio.iniciarSesion(cuerpo.correo, cuerpo.contrasena);
   }
 
-  @UseGuards(JwtAuthGuard)
   @Get('perfil')
-  obtenerPerfil(@Request() req: { user: { id: number; rol: string; correo: string } }) {
+  obtenerPerfil(@Req() req: PeticionConUsuario): UsuarioAutenticado {
     return req.user;
   }
 
-  @UseGuards(RolGuard)
+  @Roles('ADMIN')
   @Put('usuario/:id/rol')
-  actualizarRol(@Param('id') id: number, @Body('rol') rol: string, @Request() req: { user: { id: number; rol: string; correo: string } }) {
+  async actualizarRol(@Param('id') id: number, @Body('rol') rol: RolUsuario) {
     return { actualizado: true, id, nuevoRol: rol };
   }
 }

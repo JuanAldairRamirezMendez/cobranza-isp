@@ -1,12 +1,14 @@
 /* Copyright NetAndes Telecom 2026 — Cobros */
 
 import { Controller, Get, Post, Query, Body, Param } from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator.js';
 import { CobrosService, type CobroConContrato, type GenerarCobrosInput } from './cobros.service.js';
 
 @Controller('cobros')
 export class CobrosController {
   constructor(private readonly servicio: CobrosService) {}
 
+  @Roles('ADMIN')
   @Post('generar')
   async generar(@Body() datos: GenerarCobrosInput) {
     return this.servicio.generarMensual(datos);
