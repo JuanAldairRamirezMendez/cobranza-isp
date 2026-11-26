@@ -66,3 +66,16 @@ Estado: DONE
 Remediación de hallazgos: ninguna
 Reversión: git revert del commit; N/A (sin migración nueva).
 Notas: Reemplaza la implementación previa (secreto por defecto, sin guard global, contraseñas en texto plano). JWT_SECRET obligatorio: la app no arranca sin él. Hash scrypt evita dependencias de terceros. Auditoría pendiente (roles finos de Gerencia/Auditor y throttler quedan [PROPUESTO]).
+
+## [BUILD] SLICE-6 — 2026-11-26 — Recordatorios (notificador intercambiable, idempotente)
+Tipo: BUILD_SLICE
+Referencias del plan: RF-07, RNF-03, RNF-04
+Referencias de auditoría: ninguna
+Alcance: Notificador intercambiable (NotificadorSimulado por defecto, solo registra en consola y sin PII); generación idempotente de recordatorios PREVIO_3_DIAS y DIA_VENCIMIENTO con restricción única (cobroId, tipo); tarea programada diaria con @nestjs/schedule (America/Lima); endpoints POST /recordatorios/generar (ADMIN/COBRANZA) y GET /recordatorios.
+Cambios: src/recordatorios/*, src/app.module.ts (ScheduleModule + RecordatoriosModule), package.json (@nestjs/schedule 12), test/recordatorios.e2e-spec.ts, AGENTS.md.
+Comandos: npm install @nestjs/schedule@12; npm run build; npm test; npm run test:e2e; npm run lint.
+Verificación: build PASS (exit 0); unit PASS (2/2); e2e PASS (29/29); lint PASS (exit 0).
+Estado: DONE
+Remediación de hallazgos: ninguna
+Reversión: git revert del commit; N/A (sin migración nueva).
+Notas: El envío real de correos queda BLOQUEANTE por proveedor/credenciales (Pregunta Abierta del plan); por eso el notificador es simulado. La idempotencia se apoya en la restricción única del modelo Recordatorio.
