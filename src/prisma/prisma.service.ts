@@ -6,6 +6,11 @@ import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 export function resolverDatabaseUrl(): string {
+  // En Railway/producción la URL llega por DATABASE_URL (referencia al servicio Postgres).
+  if (process.env.DATABASE_URL) {
+    return process.env.DATABASE_URL;
+  }
+  // En desarrollo local se arma desde las variables de docker-compose.
   const user = process.env.DB_USER ?? 'app';
   const password = process.env.DB_PASSWORD ?? '';
   const port = process.env.DB_HOST_PORT ?? '5433';

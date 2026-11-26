@@ -30,4 +30,4 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - [x] Slice 4: Pagos (parcial/total, exceso rechazado, transacción)
 - [x] Slice 5: Seguridad (JWT guard global + @Public, hash scrypt, roles, semilla admin)
 - [x] Slice 6: Recordatorios (notificador intercambiable simulado, idempotente, cron diario)
-- [ ] 7 Despliegue en Railway (solo cuando el usuario lo pida)
+- [x] Slice 7: Despliegue Railway (Dockerfile + migrate deploy + /health; config por dashboard)

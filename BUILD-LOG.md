@@ -79,3 +79,16 @@ Estado: DONE
 Remediación de hallazgos: ninguna
 Reversión: git revert del commit; N/A (sin migración nueva).
 Notas: El envío real de correos queda BLOQUEANTE por proveedor/credenciales (Pregunta Abierta del plan); por eso el notificador es simulado. La idempotencia se apoya en la restricción única del modelo Recordatorio.
+
+## [BUILD] SLICE-7 — 2026-11-26 — Despliegue en Railway (configuración + Dockerfile)
+Tipo: BUILD_SLICE
+Referencias del plan: RF-08, RNF-01, RNF-02
+Referencias de auditoría: ninguna
+Alcance: Preparar el despliegue en Railway. `resolverDatabaseUrl` ahora usa DATABASE_URL (referencia al Postgres de Railway); Dockerfile reutiliza node_modules de la etapa de build (evita que @prisma/client se regenere como CJS y rompa el import ESM en producción) y ejecuta `prisma migrate deploy` antes de `node dist/main`; healthcheck en /health; script `predeploy`.
+Cambios: src/prisma/prisma.service.ts, Dockerfile, package.json (predeploy), README.md, AGENTS.md.
+Comandos: docker build -t cobranza-isp:slice7 .; docker run (con DATABASE_URL, JWT_SECRET, PORT) y curl /health.
+Verificación: build PASS (0); unit PASS (2/2); docker build PASS; contenedor PASS (migrate deploy "No pending migrations", "Nest application successfully started", GET /health = 200 {"status":"ok"}).
+Estado: DONE (config preparada y verificada en local; el despliegue real en la cuenta Railway lo ejecuta el usuario).
+Remediación de hallazgos: ninguna
+Reversión: en Railway, volver al despliegue anterior; migraciones nuevas solo hacia adelante (documentar reversión antes de cada una).
+Notas: Config-as-code está deprecado para servicios nuevos (fecha límite 2026-12-01): la configuración se hace por el dashboard (valores en README). RIESGO ABIERTO: respaldos/restauración de Railway no probados (RPO≤15min/RTO≤4h del informe podrían no cumplirse); hacer y documentar una prueba de restauración antes de producción. Límite de gasto a configurar por el usuario.
