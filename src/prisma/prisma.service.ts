@@ -10,6 +10,10 @@ export function resolverDatabaseUrl(): string {
   if (process.env.DATABASE_URL) {
     return process.env.DATABASE_URL;
   }
+  // En producción es obligatorio DATABASE_URL: fallar claro en vez de intentar localhost.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('DATABASE_URL es obligatoria en producción (referencia al Postgres de Railway).');
+  }
   // En desarrollo local se arma desde las variables de docker-compose.
   const user = process.env.DB_USER ?? 'app';
   const password = process.env.DB_PASSWORD ?? '';
