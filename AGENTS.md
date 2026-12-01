@@ -40,5 +40,5 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - [x] Slice 7: Despliegue Railway (Dockerfile + migrate deploy + /health; config por dashboard)
 - [x] Fase M0: Preparación (Monorepo, pruebas de caracterización, respaldo DB)
 - [x] Fase M1: Broker + notificaciones (RabbitMQ, @cobranza/eventos, notificaciones-service con
-  DLQ, eventos del monolito) + CI (GitHub Actions) + config Railway. Pendiente: deploy real (M7)
-  y push (requiere aprobación).
+  DLQ, eventos del monolito) + CI (GitHub Actions, verde en feature/m1-ci-railway) + config Railway.
+  Ramas `dev` y `feature/m1-ci-railway` en origin. Pendiente: deploy real (M7) y merge dev→main.

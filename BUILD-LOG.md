@@ -191,3 +191,15 @@ Remediación de hallazgos:
 - `.gitignore` tenía `src/generated/prisma/` sin anclar a workspaces: los generados de `apps/...` NO quedaban ignorados y se versionaban (14 archivos TS de M0). Solución: `**/src/generated/prisma/` + `git rm --cached`.
 Reversión: git revert del commit (rama feature/m1-ci-railway); para volver a cliente global, quitar `output` de ambos schemas y los imports `../generated`, y restaurar el lock de workspace.
 Notas: La CI usa Postgres como service container (decisión del usuario). `npm audit` registra pero no bloquea (hay 1 crítica cross-spawn y altas en prisma/undici/tmp sin fix limpio; remediar en M6). No se desplegó a Railway ni se hizo push (pendiente aprobación). El notificaciones-service no tiene /health dedicado; el healthcheck usa GET /notificaciones.
+
+## [BUILD] M1-CI-VERIFICACIÓN — 2026-12-01 — CI ejecutada y verde en GitHub Actions
+Tipo: VERIFICACION
+Referencias del plan: PLAN-REV2.md §5 (M6 CI)
+Alcance: Tras el push de `dev` y `feature/m1-ci-railway`, ejecutar el workflow de CI en GitHub Actions y confirmar verde.
+Comandos:
+- git push -u origin dev; git push -u origin feature/m1-ci-railway
+- gh run list / view (workflow CI)
+Verificación: run inicial (46739557276) FALLÓ en el paso de migraciones por `prisma migrate deploy` desde la raíz (Prisma 7 no resuelve el datasource.url sin el prisma.config.ts del workspace). Fix `fix(ci): prisma migrate deploy desde apps/monolito` (working-directory: apps/monolito). Run 46744030451 (commit 13e0085): SUCCESS en 54-58s — npm ci, build:all, prisma validate, unit (monolito 2/2 + notif 4/4), e2e (6 archivos / 29 tests contra Postgres service container localhost:5432/cobranza), lint:all (exit 0), audit sin bloqueo con artefacto `npm-audit-reports` subido.
+Estado: DONE (CI verde en `feature/m1-ci-railway`).
+Hallazgo: warning de deprecación Node 20 en actions/checkout@v4, setup-node@v4, upload-artifact@v4 (el runner fuerza Node 24; no rompe). Opcional: subir a @v5 en M6.
+Notas: No se desplegó a Railway (M7 sigue pendiente de aprobación). Las ramas `dev` y `feature/m1-ci-railway` existen en origin con upstream.
