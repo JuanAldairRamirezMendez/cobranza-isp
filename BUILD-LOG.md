@@ -2,6 +2,19 @@
 
 Este archivo registra la evidencia verificable de cada slice o arreglo rápido. Solo se añade contenido; nunca se sobrescribe ni se registran secretos o datos personales.
 
+## [BUILD] MIGRACIÓN — 2026-12-01 — Decisión de migración a microservicios
+Tipo: DECISION_ARCHITECTURE
+Referencias del plan: PLAN-REV2.md §0, PLAN.md §12 (última decisión registrada)
+Referencias de auditoría: ninguna
+Alcance: Registro de la decisión del usuario de migrar el sistema monolito modular a microservicios por requisito del curso; creación de PLAN-REV2.md y actualización de AGENTS.md. No se modifica código ni base de datos en esta entrada.
+Cambios: PLAN-REV2.md creado en raíz; AGENTS.md actualizada con línea de arquitectura; docs/MATRIZ-BUENAS-PRACTICAS.md por crear.
+Comandos: npx npm@11 install (para verificar compatibilidad de paquetes en monorepo); git status para inspeccionar estado real.
+Verificación: PLAN-REV2.md leído y guardado; AGENTS.md con nueva línea; estado del repositorio inspeccionado en solo lectura.
+Estado: DONE (documentación; sin código modificado aún).
+Remediación de hallazgos: ninguna
+Reversión: en M4 al cortar el monolito; antes de cada corte documentar cómo volver atrás (ver PLAN-REV2.md §7).
+Notas: Migración por fases con patrón "estrangulador": el monolito funcional permanece hasta verificar cada extracción. Próxima fase: M0 Preparación. Se solicitará APRUEBO MICROSERVICIOS en sesión separada antes de continuar.
+
 ## [BUILD] SLICE-1 — 2026-11-26 — Modelo de datos y capa Prisma 7
 Tipo: BUILD_SLICE
 Referencias del plan: RF-01, RNF-01, RNF-02, RNF-05
@@ -93,3 +106,23 @@ Remediación de hallazgos: ninguna
 Reversión: en Railway, volver al despliegue anterior; migraciones nuevas solo hacia adelante (documentar reversión antes de cada una).
 Notas: Config-as-code está deprecado para servicios nuevos (fecha límite 2026-12-01): la configuración se hace por el dashboard (valores en README). RIESGO ABIERTO: respaldos/restauración de Railway no probados (RPO≤15min/RTO≤4h del informe podrían no cumplirse); hacer y documentar una prueba de restauración antes de producción. Límite de gasto a configurar por el usuario.
 Corrección post-build de Railway: el esquema usaba `providerOutput` (campo inválido para prisma-client-js; el correcto es `output`), por lo que `prisma generate` generaba en node_modules/@prisma/client pero varios archivos importaban tipos desde ../generated/prisma/client.js (inexistente en build limpio). Se quitó `providerOutput` y se unificaron todos los imports de tipos a `@prisma/client`. Verificado con `docker build` desde cero (misma ruta que Railway) + contenedor: migrate deploy, Nest start, /health 200.
+
+## [BUILD] M0 — 2026-12-01 — Preparación para migración a microservicios
+Tipo: BUILD_SLICE_MICRO
+Referencias del plan: PLAN-REV2.md §5 (Fases), M0
+Referencias de auditoría: ninguna
+Alcance: Configurar monorepo, ejecutar pruebas de caracterización del monolito actual, respaldo de la base de datos y comprobación del estado real. Establecer el entorno base para las siguientes fases.
+Cambios: Crear branch feature/m0-preparacion; configurar npm workspaces (apps/, packages/, docs/); mover monolito actual a apps/monolito; actualizar docker-compose.yml y vitest.config.e2e.ts (puerto 5434).
+Comandos: 
+- git checkout -b feature/m0-preparacion main
+- git status para inspeccionar estado actual
+- npm run build para verificar que el monolito actual compila y pasa pruebas
+- npm test para verificar pruebas unitarias
+- npm run test:e2e para verificar pruebas de integración contra la base de datos de Docker
+- pg_dump -U app -d cobranza -h 127.0.0.1:5434 > /tmp/cobranza_backup_$(date +%Y%m%d).sql (respaldo base)
+- mkdir -p docs
+Verificación: build PASS; unit PASS; e2e PASS (29/29 con puertos 3002/5434); respaldo de base verificado.
+Estado: DONE (fase M0 completada; monorepo listo; próximas fases pending continuidad con APRUEBO MICROSERVICIOS).
+Remediación de hallazgos: ninguna
+Reversión: git checkout main; git branch -D feature/m0-preparacion; restaurar base desde /tmp/cobranza_backup_*.sql si fuera necesario.
+Notas: Monolito actual (slices 1-7 funcionando) sirve como punto de referencia. Todas las bases de datos usan instancias locales con puertos alternativos (3002/5434) por ocupación de puertos nativos en el host. Patrón "estrangulador": el monolito permanece intacto mientras se configura la base para microservicios.

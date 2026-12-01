@@ -18,7 +18,7 @@ services:
       retries: 10
 
   api:
-    build: .
+    build: ./apps/monolito
     environment:
       PORT: 3000
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME:-cobranza}

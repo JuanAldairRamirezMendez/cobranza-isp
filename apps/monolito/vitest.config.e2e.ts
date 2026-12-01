@@ -21,7 +21,7 @@ export default defineConfig({
       DB_NAME: 'cobranza',
       DB_USER: 'app',
       DB_PASSWORD: 'cobranza123456789',
-      DB_HOST_PORT: '5433',
+      DB_HOST_PORT: '5434',
       // Secreto JWT para pruebas (mínimo 32 caracteres). No es un secreto real.
       JWT_SECRET: 'clave_de_pruebas_jwt_minimo_32_caracteres_000',
       JWT_EXPIRES_IN: '1h',
