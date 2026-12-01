@@ -1,7 +1,7 @@
 /* Copyright NetAndes Telecom 2026 — Decorador @Roles */
 
 import { SetMetadata } from '@nestjs/common';
-import type { RolUsuario } from '@prisma/client';
+import type { RolUsuario } from '../generated/prisma/client.js';
 
 export const ROLES_REQUERIDOS = 'rolesRequeridos';
 

@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Recordatorio {
+  id         Int       @id @default(autoincrement())
+  cobroId    Int
+  tipo       TipoRecordatorio
+  canal      CanalRecordatorio @default(CORREO)
+  fechaEnvio DateTime  @default(now())
+  resultado  ResultadoRecordatorio
+  detalle    String?   @db.VarChar(300)
+  creadoEn   DateTime  @default(now())
+
+  @@unique([cobroId, tipo])
+  @@index([resultado])
+  @@index([fechaEnvio])
+}
+
+model EventoProcesado {
+  id        String   @id @db.Uuid
+  tipo      String   @db.VarChar(80)
+  procesadoEn DateTime @default(now())
+
+  @@index([procesadoEn])
+}
+
+enum TipoRecordatorio {
+  PREVIO_3_DIAS
+  DIA_VENCIMIENTO
+}
+
+enum CanalRecordatorio {
+  CORREO
+}
+
+enum ResultadoRecordatorio {
+  ENVIADO
+  SIMULADO
+  FALLIDO
+}

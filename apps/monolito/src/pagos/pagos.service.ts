@@ -2,9 +2,11 @@
 
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../generated/prisma/client.js';
 const Decimal = Prisma.Decimal;
-import { MedioPago } from '@prisma/client';
+import { MedioPago } from '../generated/prisma/client.js';
+import { EventosService } from '../eventos/eventos.service.js';
+import { PagoRegistradoDatos } from '@cobranza/eventos';
 
 export type RegistrarPagoInput = {
   cobroId: number;
@@ -16,7 +18,10 @@ export type RegistrarPagoInput = {
 
 @Injectable()
 export class PagosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eventos: EventosService,
+  ) {}
 
   async registrar(datos: RegistrarPagoInput) {
     const { cobroId, monto, metodoPago, referencia, registradoPorId } = datos;
@@ -82,6 +87,17 @@ export class PagosService {
 
       return [pago, cobroUp];
     });
+
+    // Emitir evento PagoRegistrado para notificaciones
+    const correlationId = `pago-${pagoCreado.id}-${cobroId}`;
+    const eventoDatos: PagoRegistradoDatos = {
+      pagoId: pagoCreado.id,
+      cobroId,
+      monto: Number(montoDecimal),
+      medioPago: metodoPago,
+      fecha: pagoCreado.fecha.toISOString(),
+    };
+    await this.eventos.emitirPagoRegistrado(eventoDatos, correlationId);
 
     return {
       ok: true,

@@ -7,11 +7,15 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w apps/monolito",
+    "build": "npm run build -w @cobranza/eventos && npm run build -w apps/monolito",
+    "build:notificaciones": "npm run build -w apps/notificaciones-service",
+    "build:all": "npm run build && npm run build:notificaciones",
     "start": "npm run start -w apps/monolito",
     "start:dev": "npm run start:dev -w apps/monolito",
     "test": "npm run test -w apps/monolito",
+    "test:notificaciones": "npm run test -w apps/notificaciones-service",
     "test:e2e": "npm run test:e2e -w apps/monolito",
+    "lint:all": "npm run lint -w apps/monolito && npm run lint -w apps/notificaciones-service",
     "prisma:generate": "npm run prisma:generate -w apps/monolito",
     "prisma:migrate": "npm run prisma:migrate -w apps/monolito"
   },

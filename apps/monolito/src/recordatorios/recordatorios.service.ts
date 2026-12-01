@@ -4,8 +4,8 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NOTIFICADOR, type Notificador, type ResultadoEnvio } from './notificador.js';
-import type { Cobro, Cliente } from '@prisma/client';
-import type { ResultadoRecordatorio, TipoRecordatorio } from '@prisma/client';
+import type { Cobro, Cliente } from '../generated/prisma/client.js';
+import type { ResultadoRecordatorio, TipoRecordatorio } from '../generated/prisma/client.js';
 
 export type ResultadoGeneracion = {
   enviados: number;

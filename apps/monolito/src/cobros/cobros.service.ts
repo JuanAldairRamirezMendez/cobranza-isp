@@ -3,6 +3,8 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EnumEstadoContrato } from '../contratos/contratos.service.js';
+import { EventosService } from '../eventos/eventos.service.js';
+import { CobroGeneradoDatos } from '@cobranza/eventos';
 
 export type CobroConContrato = {
   id: number;
@@ -35,7 +37,10 @@ export type GenerarCobrosResultado = {
 
 @Injectable()
 export class CobrosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly eventos: EventosService,
+  ) {}
 
   /**
    * Genera cobros mensuales para todos los contratos ACTIVOS.
@@ -101,6 +106,18 @@ export class CobrosService {
             estado: 'PENDIENTE',
           },
         });
+
+        // Emitir evento CobroGenerado para notificaciones
+        const correlationId = `cobro-${nuevoCobro.id}-${periodo}`;
+        const eventoDatos: CobroGeneradoDatos = {
+          cobroId: nuevoCobro.id,
+          contratoId: contrato.id,
+          periodo: nuevoCobro.periodo,
+          monto: Number(contrato.plan.precioMensual),
+          fechaEmision: nuevoCobro.fechaEmision.toISOString(),
+          fechaVencimiento: nuevoCobro.fechaVencimiento.toISOString(),
+        };
+        await this.eventos.emitirCobroGenerado(eventoDatos, correlationId);
 
         cobrosGenerados.push({ id: nuevoCobro.id, contratoId: nuevoCobro.contratoId, periodo: nuevoCobro.periodo });
         generados++;

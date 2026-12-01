@@ -1,0 +1,47 @@
+# ---- Etapa 1: compilar ----
+# Monorepo: se copian los workspaces (monolito, notificaciones-service, packages/eventos)
+# para poder resolver @cobranza/eventos durante el build de notificaciones-service.
+FROM node:22-alpine AS build
+WORKDIR /app
+
+# package.json y lockfile del monorepo
+COPY package.json package-lock.json ./
+# Todos los package.json de los workspaces (necesarios para que npm ci resuelva el lock)
+COPY apps/monolito/package.json apps/monolito/package.json
+COPY apps/notificaciones-service/package.json apps/notificaciones-service/package.json
+COPY packages/eventos/package.json packages/eventos/package.json
+
+RUN npm ci
+
+# Código fuente completo
+COPY . .
+
+RUN npm run build -w @cobranza/eventos && npx prisma generate --schema apps/notificaciones-service/prisma/schema.prisma && npm run build -w apps/notificaciones-service
+
+# ---- Etapa 2: imagen final ----
+# Reutiliza node_modules de la etapa de compilación (con @prisma/client ya generado
+# y el CLI de Prisma) para evitar regeneraciones que rompen el import ESM.
+FROM node:22-alpine AS runtime
+ENV NODE_ENV=production
+WORKDIR /app
+
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/apps/notificaciones-service/dist ./dist
+COPY --from=build /app/apps/notificaciones-service/prisma ./prisma
+COPY --from=build /app/apps/notificaciones-service/prisma.config.ts ./prisma.config.ts
+COPY --from=build /app/apps/notificaciones-service/package.json ./package.json
+# @cobranza/eventos: el node_modules trae el symlink file:../../packages/eventos;
+# se copia el paquete compilado para que el import ESM funcione en runtime.
+COPY --from=build /app/packages/eventos/package.json ./packages/eventos/package.json
+COPY --from=build /app/packages/eventos/dist ./packages/eventos/dist
+
+# Ejecutar sin privilegios de root.
+USER node
+EXPOSE 3000
+
+# Si /notificaciones no responde, la plataforma reinicia el contenedor.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/notificaciones').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Aplica migraciones pendientes y arranca. DATABASE_URL la inyecta Railway.
+CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]

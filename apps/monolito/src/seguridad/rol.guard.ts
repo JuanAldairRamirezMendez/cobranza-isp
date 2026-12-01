@@ -3,7 +3,7 @@
 import { Injectable, type CanActivate, type ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_REQUERIDOS } from '../auth/roles.decorator.js';
-import type { RolUsuario } from '@prisma/client';
+import type { RolUsuario } from '../generated/prisma/client.js';
 
 @Injectable()
 export class RolGuard implements CanActivate {

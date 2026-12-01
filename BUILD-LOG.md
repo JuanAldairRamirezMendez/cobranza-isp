@@ -126,3 +126,68 @@ Estado: DONE (fase M0 completada; monorepo listo; próximas fases pending contin
 Remediación de hallazgos: ninguna
 Reversión: git checkout main; git branch -D feature/m0-preparacion; restaurar base desde /tmp/cobranza_backup_*.sql si fuera necesario.
 Notas: Monolito actual (slices 1-7 funcionando) sirve como punto de referencia. Todas las bases de datos usan instancias locales con puertos alternativos (3002/5434) por ocupación de puertos nativos en el host. Patrón "estrangulador": el monolito permanece intacto mientras se configura la base para microservicios.
+
+## [BUILD] M1 — 2026-12-01 — Broker RabbitMQ + notificaciones-service
+Tipo: BUILD_SLICE_MICRO
+Referencias del plan: PLAN-REV2.md §5 (M1), §7 (consistencia eventual, DLQ)
+Referencias de auditoría: ninguna
+Alcance: Levantar RabbitMQ en docker-compose; crear packages/eventos (contratos de eventos compartidos: EventoBase, EventoTipo, crearEvento); crear apps/notificaciones-service (NestJS que consume eventos de RabbitMQ, crea recordatorios idempotentes, cancela pendientes al pagar, envío simulado); integrar el monolito para emitir eventos (CobroGenerado, PagoRegistrado, CobroVencido, RecordatorioRequerido) con ClientRMQ + exchange 'cobranza' (topic).
+Cambios:
+- docker-compose.yml: servicio rabbitmq (rabbitmq:3.13-management-alpine), RABBITMQ_URL, API_PORT 3002.
+- packages/eventos/: paquete @cobranza/eventos con contratos de eventos (src/index.ts, dist compilado).
+- apps/notificaciones-service/: NestJS (prisma schema Recordatorio + EventoProcesado, migración init), NotificacionesModule/Service/Controller, EventosController (consumidor @EventPattern), main.ts con DLQ y noAck:false + nackOnInternalError.
+- apps/monolito/src/eventos/: EventosModule (ClientRMQ con wildcards) + EventosService (emitir*).
+- apps/monolito/src/cobros/cobros.service.ts: emite CobroGenerado al crear cobro.
+- apps/monolito/src/pagos/pagos.service.ts: emite PagoRegistrado al registrar pago.
+- apps/monolito/src/app.module.ts: importa EventosModule.
+- vitest.config.e2e.ts (monolito): alias @cobranza/eventos a packages/eventos/src.
+- tsconfigs (monolito y notificaciones-service): paths quitados para resolver @cobranza/eventos por node_modules (dist).
+Comandos:
+- docker compose up -d rabbitmq
+- npm install @cobranza/eventos@file:../../packages/eventos --prefix apps/monolito (y notificaciones-service)
+- npm install amqplib amqp-connection-manager --prefix apps/monolito (y notificaciones-service)
+- npx prisma migrate dev --name init (en apps/notificaciones-service, DB notificaciones)
+- npm run build; npm run test; npm run test:e2e (monolito)
+- npm run test --prefix apps/notificaciones-service
+- Verificación manual del flujo: POST /cobros/generar → evento CobroGenerado → recordatorio PREVIO_3_DIAS creado en notificaciones-service (GET /notificaciones); POST /pagos → evento PagoRegistrado → recordatorios cancelados (resultado ENVIADO, detalle "Cancelado por pago registrado"); mensaje malformado → cae en cola notificaciones.dlq.
+Verificación: build monolito PASS (exit 0); unit monolito PASS (2/2); e2e monolito PASS (29/29); unit notificaciones-service PASS (4/4); build notificaciones-service PASS (exit 0); flujo manual end-to-end PASS (cobro→recordatorio, pago→cancelación, DLQ 1 mensaje en cola notificaciones.dlq).
+Estado: DONE (fase M1 completada; broker y notificaciones-service funcionando; pendiente M2 Auth).
+Remediación de hallazgos:
+- ClientRMQ sin `wildcards: true` hace sendToQueue en vez de publicar al exchange → eventos no llegaban. Se añadió wildcards en EventosModule.
+- ServerRMQ sin `wildcards: true` no bindea la cola al exchange por patrón → cola huérfana. Se añadió wildcards en main.ts.
+- RMQ_DEFAULT_NOACK=true: sin noAck:false los mensajes se ackean al entregar y un fallo posterior no puede ir a DLQ. Se añadió noAck:false + nackOnInternalError:true.
+- Ack/nack manual en el controller causaba "unknown delivery tag" (doble resolución). Se eliminó: NestJS maneja el settlement automáticamente.
+- Deduplicación usaba correlationId (no presente en propiedades AMQP) → error uuid "unknown". Se cambió a evento.id (UUID del payload).
+Reversión: docker compose rm rabbitmq; git revert del commit; eliminar apps/notificaciones-service y packages/eventos si se requiere.
+Notas: Consistencia eventual: el recordatorio aparece segundos después del cobro. El envío real sigue simulado (proveedor pendiente, Pregunta Abierta del plan). Puertos usados en prueba: monolito 3004, notificaciones-service 3003, RabbitMQ 5672, Postgres 5434. rabbitmqctl reset se usó en desarrollo; en producción no aplica.
+
+## [BUILD] M1-CI-RAILWAY — 2026-12-01 — Flujo de ramas, CI y habilitación Railway
+Tipo: BUILD_SLICE_MICRO
+Referencias del plan: PLAN-REV2.md §5 (M6 CI, M7 Railway), §7 (límites de gasto)
+Referencias de auditoría: ninguna
+Alcance: Establecer el flujo de ramas main→dev→feature; separar los clientes Prisma por servicio (outputs propios, reproducibles en CI/Docker); agregar CI (GitHub Actions) con lint, build, pruebas y audit sin bloqueo; y habilitar el despliegue en Railway del notificaciones-service (Dockerfile, docker-compose, variables y documentación) SIN desplegar.
+Cambios:
+- Ramas: creada `dev` desde `main` con avance fast-forward al estado monorepo (`e00206c`); trabajo en `feature/m1-ci-railway` desde `dev`.
+- Prisma por servicio: `apps/monolito/prisma/schema.prisma` y `apps/notificaciones-service/prisma/schema.prisma` con `output = "../src/generated/prisma"`; imports de código de servicio a `../generated/prisma/client.js`; script `scripts/copy-generated.mjs` que copia `src/generated` a `dist/generated` en el build; `tsconfig.build.json` en notificaciones (rootDir ./src) igual que el monolito; `.gitignore` corregido a `**/src/generated/prisma/`; `git rm --cached apps/monolito/src/generated` (deja de versionarse; se regenera).
+- Monorepo: `package.json` root con scripts build/build:all/test/test:notificaciones/lint:all (compila eventos → monolito → notificaciones); eliminados `apps/monolito/package-lock.json` y `apps/notificaciones-service/package-lock.json` (lock raíz único `package-lock.json` canónico); `npm install` sincroniza el lock (antes `--prefix` lo mantenía desincronizado y `npm ci` en Docker fallaba con EUSAGE).
+- Docker: `apps/notificaciones-service/Dockerfile` (multi-stage con workspaces, prisma generate, build, migrate deploy, healthcheck `/notificaciones`, CMD `node dist/main.js`); `.dockerignore`.
+- Compose: servicio `notificaciones` (build apps/notificaciones-service, DATABASE_URL a base lógica `notificaciones`, RABBITMQ_URL); `.env.example` con RABBITMQ_USER/PASS, DB_NAME_NOTIFICACIONES, NOTIFICACIONES_PORT.
+- CI: `.github/workflows/ci.yml` (push a main/dev/features y PR; node 22; Postgres 16 service container; `npm ci --legacy-peer-deps`; prisma generate por servicio; build:all; prisma validate; unit monolito+notificaciones; migrate deploy monolito; e2e monolito; lint:all; `npm audit` JSON a artefacto sin bloquear).
+- README: sección "Despliegue en Railway (Slice 7 + M1)" con los servicios api + notificaciones + rabbitmq + postgres, variables y healthchecks.
+Comandos:
+- git checkout -b dev main; git merge --ff-only e00206c; git checkout -b feature/m1-ci-railway dev
+- rm -rf apps/monolito/src/generated apps/notificaciones-service/src/generated; npx prisma generate --schema apps/monolito/prisma/schema.prisma; npx prisma generate --schema apps/notificaciones-service/prisma/schema.prisma
+- npm run build:all; npm run test; npm run test:notificaciones; npm run lint:all; npm run test:e2e (DB_HOST_PORT=5434)
+- docker build -t cobranza-notificaciones:test -f apps/notificaciones-service/Dockerfile .
+- docker run (red cobranza-isp_default, DATABASE_URL a host db/notificaciones, RABBITMQ_URL a rabbitmq) + curl /notificaciones (200)
+- Verificación manual: generar cobro (periodo 2027-10) → evento → recordatorio en notificaciones (1); reset RabbitMQ + truncate tabla + flujo repetido estable.
+Verificación: build:all PASS (0); unit monolito PASS (2/2); unit notificaciones PASS (4/4); e2e monolito PASS (29/29); lint:all PASS (exit 0, sin errores); docker build notificaciones PASS; contenedor notificaciones PASS (migrate deploy + Nest start + GET /notificaciones 200); flujo cobro→recordatorio PASS tras refactor Prisma.
+Estado: DONE (CI y config de Railway listas; despliegue no ejecutado; pendiente M7 Railway real solo si lo pides).
+Remediación de hallazgos:
+- `npm ci` en Docker fallaba (EUSAGE): los `package-lock.json` de workspace generados con `--prefix` desincronizaban el lock raíz. Solución: lock raíz único + `npm install` en raíz; eliminados los locks de workspace.
+- Dos services compartían `@prisma/client` global: un `prisma generate` pisaba al otro (el build del monolito fallaba tras generar notificaciones y viceversa). Solución: `output` por servicio + imports a `../generated/prisma/client.js` + copy-generated postbuild.
+- tsc no copia el paquete generado Prisma al dist (es JS autocontenido): se perdió en producción. Solución: script `copy-generated.mjs` en el build de ambos servicios.
+- `nest build` del notificaciones emitía a `dist/src/...` (tsconfig rootDir "."). Solución: `tsconfig.build.json` con rootDir ./src; CMD y start:prod a `dist/main.js`.
+- `.gitignore` tenía `src/generated/prisma/` sin anclar a workspaces: los generados de `apps/...` NO quedaban ignorados y se versionaban (14 archivos TS de M0). Solución: `**/src/generated/prisma/` + `git rm --cached`.
+Reversión: git revert del commit (rama feature/m1-ci-railway); para volver a cliente global, quitar `output` de ambos schemas y los imports `../generated`, y restaurar el lock de workspace.
+Notas: La CI usa Postgres como service container (decisión del usuario). `npm audit` registra pero no bloquea (hay 1 crítica cross-spawn y altas en prisma/undici/tmp sin fix limpio; remediar en M6). No se desplegó a Railway ni se hizo push (pendiente aprobación). El notificaciones-service no tiene /health dedicado; el healthcheck usa GET /notificaciones.
