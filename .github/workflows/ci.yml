@@ -65,7 +65,10 @@ jobs:
           npm run test:notificaciones
 
       - name: Aplicar migraciones (monolito) para e2e
-        run: npx prisma migrate deploy --schema apps/monolito/prisma/schema.prisma
+        # Desde el workspace: carga apps/monolito/prisma.config.ts (con datasource.url).
+        # Desde la raíz, Prisma 7 no resuelve el url y falla (P: datasource.url required).
+        working-directory: apps/monolito
+        run: npx prisma migrate deploy
 
       - name: Pruebas e2e (monolito contra Postgres service container)
         run: npm run test:e2e
