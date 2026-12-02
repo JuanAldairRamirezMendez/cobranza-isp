@@ -10,7 +10,7 @@
     "build": "npm run build -w @cobranza/eventos && npm run build -w apps/monolito",
     "build:notificaciones": "npm run build -w apps/notificaciones-service",
     "build:all": "npm run build && npm run build:notificaciones",
-    "start": "npm run start -w apps/monolito",
+    "start": "npm run prisma:migrate -w apps/monolito && npm run start:prod -w apps/monolito",
     "start:dev": "npm run start:dev -w apps/monolito",
     "test": "npm run test -w apps/monolito",
     "test:notificaciones": "npm run test -w apps/notificaciones-service",

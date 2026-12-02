@@ -32,7 +32,9 @@ services:
       retries: 10
 
   api:
-    build: ./apps/monolito
+    build:
+      context: .
+      dockerfile: apps/monolito/Dockerfile
     environment:
       PORT: 3000
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME:-cobranza}
@@ -46,7 +48,9 @@ services:
         condition: service_healthy
 
   notificaciones:
-    build: ./apps/notificaciones-service
+    build:
+      context: .
+      dockerfile: apps/notificaciones-service/Dockerfile
     environment:
       PORT: 3003
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_NOTIFICACIONES:-notificaciones}

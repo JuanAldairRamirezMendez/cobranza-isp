@@ -31,9 +31,17 @@ npm run build                                 # compilación
 ```
 
 ## Despliegue en Railway (Slice 7 + M1)
-El sistema ahora son dos servicios (monolito API + notificaciones-service) más el broker
-RabbitMQ. Cada servicio usa su `Dockerfile` (builder **Dockerfile**, no Railpack) y aplica
-migraciones (`prisma migrate deploy`) antes de arrancar.
+El sistema son dos servicios (monolito API + notificaciones-service) más el broker RabbitMQ.
+El cliente Prisma se genera dentro del `build` de cada workspace (`prisma generate`), así que
+el build funciona igual en Railway, Docker y CI sin pasos manuales. El arranque de producción
+(`npm start`) aplica migraciones pendientes y ejecuta `dist/main.js` (no recompila en runtime).
+
+### Builders soportados
+- **Railpack (raíz del repo)**: Railway detecta el monorepo (`workspaces`), ejecuta `npm run build`
+  y `npm run start` de la raíz. La versión de Node se fija con `.nvmrc` (22). Sirve para `api`.
+- **Dockerfile por servicio (recomendado)**: más reproducible y es el que usan `docker compose`
+  y el despliegue multi-servicio. El contexto de build es la **raíz** del repo, no la carpeta
+  del servicio (`dockerfile: apps/monolito/Dockerfile` o `apps/notificaciones-service/Dockerfile`).
 
 ### 1. Conecta el repo y elige la rama
 Conecta `JuanAldairRamirezMendez/cobranza-isp` y despliega desde `main` (o `dev` para staging).
@@ -62,7 +70,10 @@ Conecta `JuanAldairRamirezMendez/cobranza-isp` y despliega desde `main` (o `dev`
   - `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` (usuario/clave para la URL AMQP)
 
 ### 4. Config de cada servicio
-- Builder: **Dockerfile**
+- Builder:
+  - `api`: **Dockerfile** (`apps/monolito/Dockerfile`, contexto raíz) o **Railpack** (raíz del repo).
+  - `notificaciones`: **Dockerfile** (`apps/notificaciones-service/Dockerfile`, contexto raíz).
+- Build Command / Start Command: los del `package.json` (no los sobreescribas en el dashboard).
 - Healthcheck Path: según la tabla
 - Región: US West; Réplicas: 1 (la generación de cobros y los consumidores no son multi-réplica)
 - Restart: On Failure

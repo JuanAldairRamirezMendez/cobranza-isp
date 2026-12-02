@@ -16,7 +16,8 @@ RUN npm ci
 # Código fuente completo
 COPY . .
 
-RUN npm run build -w @cobranza/eventos && npx prisma generate --schema apps/notificaciones-service/prisma/schema.prisma && npm run build -w apps/notificaciones-service
+# El build del servicio ejecuta: prisma generate -> nest build -> copy-generated.
+RUN npm run build -w @cobranza/eventos && npm run build -w apps/notificaciones-service
 
 # ---- Etapa 2: imagen final ----
 # Reutiliza node_modules de la etapa de compilación (con @prisma/client ya generado
