@@ -298,3 +298,39 @@ Verificación: build con NODE_ENV=production PASS (4 servicios); unit 2/2 monoli
 Estado: DONE en local (pendiente commit, push y PR a dev; deploy real en M7).
 Reversión: `git revert` del commit de M3; devolver los servicios de planes/clientes/contratos del monolito a Prisma, eliminar `comun/`, quitar el servicio `clientes` del compose y las variables `CLIENTES_SERVICE_URL`/`DB_NAME_CLIENTES`/`INTERNO_TOKEN`; la base `clientes` puede descartarse (el monolito conserva sus datos).
 Notas: La copia debe ejecutarse **antes** de enrutar tráfico al servicio para que los ids no choquen con los nuevos. Si el espejo local falla, la operación remota ya confirmada no se revierte (se registra el aviso); es deuda transitoria de M3. Los eventos de contrato aún no tienen outbox (M6): sin broker se pierden y cobranza deberá reconciliar. `clientes-service` no expone alta de usuarios (eso es auth).
+
+## [BUILD] M4 — 2026-12-02 — Cobranza (cobranza-service: cobros, pagos, recordatorios, eventos)
+Tipo: FEATURE
+Referencias del plan: PLAN-REV2.md §2 (arquitectura objetivo), §3 (contratos de eventos), §5 (fase M4)
+Alcance: Extraer la lógica de cobros, pagos y recordatorios del monolito a `apps/cobranza-service` con base lógica propia (`cobranza_svc`). El monolito pasa a ser proxy HTTP temporal de `/cobros`, `/pagos` y `/recordatorios` hasta que el gateway (M5) enrute esas rutas. `cobranza-service` es la **fuente de verdad** de cobros, pagos, recordatorios y la copia local de contratos (mantenida por eventos de clientes-service). Sin cambios de contrato público.
+Decisiones:
+- `cobranza-service` expone: `POST /cobros/generar` (ADMIN), `GET /cobros` (COBRANZA/ADMIN/GERENCIA/AUDITOR), `GET /cobros/resumen`, `GET /cobros/:id`, `POST /pagos` (COBRANZA/ADMIN), `POST /recordatorios/generar` (ADMIN/COBRANZA), `GET /recordatorios` (ADMIN/COBRANZA/GERENCIA/AUDITOR). Listados enriquecidos con datos de `clientes-service` (cliente, plan, precio).
+- La generación mensual mantiene idempotencia (ÚNICO contrato+periodo), omite no ACTIVOS y capea el día de vencimiento a meses cortos (28/29/30/31).
+- Pagos: parcial/total, rechazo si excede saldo, serialización concurrente (transacción + SELECT ... FOR UPDATE) — solo uno se acepta.
+- Recordatorios: tarea programada diaria que emite `PREVIO_3_DIAS` y `VENCIDO_1_DIA`; marca `VENCIDO` los cobros `PENDIENTE` con `fechaVencimiento < ahora`. Cancelación automática si el cobro se paga.
+- Eventos consumidos: `ContratoActivado` (con `precioMensual`), `ContratoActualizado` (con `precioMensual`), `ContratoSuspendido` — idempotentes por UUID (`EventoProcesado`). `cobranza-service` mantiene su propia tabla `Contrato` para facturar sin consultar a clientes.
+- Auth: JWT stateless (firma + claims), guards globales + `@Public()` + `@Roles()`. Los usuarios viven en `auth-service`.
+- Monolito: `/cobros`, `/pagos`, `/recordatorios` ahora son `ProxyHttpService` que reenvían `Authorization` y la cabecera `INTERNO_TOKEN` a `cobranza-service` y `notificaciones-service`. `CopiaLocalService` espeja lo escrito (best effort, deuda transitoria M3→M4).
+- Se eliminan del monolito: `ScheduleModule`, `Notificador`, `EventosModule` (se mueven a cobranza-service).
+- Infra: compose con `cobranza` (puerto 3005 → 3006 host), `docker/init-db.sql` crea `cobranza_svc`; Dockerfiles de los 5 servicios copian `apps/cobranza-service/package.json`.
+- CI: `prisma generate`/`validate`/`build`/`test`/`test:e2e` de cobranza-service; e2e monolito con stub que verifica proxy (reenvío de método/ruta/cuerpo/Authorization, 403 sin llamar al servicio si el rol no tiene permiso).
+- Raíz: `build:cobranza`, `test:cobranza`, `test:e2e:cobranza`, `start:dev:cobranza`; `build:all`/`lint:all` incluyen cobranza. README, AGENTS y `.env.example` actualizados.
+Cambios:
+- Nuevo `apps/cobranza-service`: scaffold completo (`package.json`, `tsconfig*`, `nest-cli.json`, `vitest.config*.ts`, `prisma/schema.prisma` + migración `20261202060220_init`, `prisma.config.ts`, `Dockerfile`, `src/{main,app.module}`, `config`, `prisma`, `auth`, `cobros`, `pagos`, `recordatorios`, `eventos`, `clientes`, `salud`), unitarias (3), e2e (15), helper de tokens de prueba.
+- Monolito: servicios de cobros/pagos/recordatorios reescritos como proxies HTTP; `app.module.ts` sin `ScheduleModule` ni `EventosModule`; `config.service.ts` con `COBRANZA_SERVICE_URL` y `NOTIFICACIONES_SERVICE_URL`; tests e2e de cobros/pagos/recordatorios reemplazados por `proxies-cobranza.e2e-spec.ts` (stub único).
+- Eliminados: `apps/monolito/src/eventos/`, `apps/monolito/src/recordatorios/notificador.ts`, tests e2e antiguos de cobros/pagos/recordatorios.
+Comandos:
+- npm install --legacy-peer-deps
+- DATABASE_URL=postgresql://app:test@127.0.0.1:5435/cobranza_svc npx prisma migrate dev --name init
+- NODE_ENV=production npm run build:all
+- npm run test; npm run test:notificaciones; npm run test:auth; npm run test:clientes; npm run test:cobranza; npm run lint:all
+- DATABASE_URL=<postgres temporal>/cobranza_e2e npm run test:e2e
+- DATABASE_URL=<postgres temporal>/auth_e2e npm run test:e2e:auth
+- DATABASE_URL=<postgres temporal>/clientes_e2e npm run test:e2e:clientes
+- DATABASE_URL=<postgres temporal>/cobranza_svc_e2e npm run test:e2e:cobranza
+- docker build -f apps/{cobranza-service,monolito,auth-service,notificaciones-service,clientes-service}/Dockerfile .
+- Humo integrado (5 contenedores + RabbitMQ + 5 bases lógicas): login auth → alta plan/cliente/contrato via proxy clientes → generación de cobros via proxy cobranza (1 generado) → pago total → cobro PAGADO → recordatorios → listado notificaciones.
+Verificación: build con NODE_ENV=production PASS (5 servicios); unit 2/2 monolito, 4/4 notificaciones, 7/7 auth, 6/6 clientes, 3/3 cobranza; lint:all exit 0 (0 errores); e2e monolito 20/20 (4 archivos), auth 12/12, clientes 13/13, cobranza 15/15; docker build 5/5 PASS; humo integrado PASS: cobro generado via proxy, pago registrado, recordatorio emitido, listado enriquecido con datos de clientes.
+Estado: DONE en local (pendiente commit, push y PR a feature/m3-clientes; deploy real en M7).
+Reversión: `git revert` del commit de M4; devolver los servicios de cobros/pagos/recordatorios del monolito a Prisma, eliminar `ProxyHttpService` de `comun/`, quitar el servicio `cobranza` del compose y las variables `COBRANZA_SERVICE_URL`/`NOTIFICACIONES_SERVICE_URL`/`DB_NAME_COBRANZA`; la base `cobranza_svc` puede descartarse (el monolito conserva su copia legacy con FKs).
+Notas: La validación JWT stateless en cobranza-service y monolito es deliberada (confianza en firma/claims, TTL 1 h). El espejo local en el monolito es "best effort": si falla, la operación remota ya confirmada no se revierte (se registra aviso); es deuda transitoria que se elimina en M5 con el gateway. Los eventos de contrato vienen de clientes-service vía RabbitMQ; sin broker se pierden y cobranza deberá reconciliar (outbox en M6). La copia local de contratos en cobranza-service permite facturar sin consultar a clientes en caliente.
