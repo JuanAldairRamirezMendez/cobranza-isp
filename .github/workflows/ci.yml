@@ -53,8 +53,9 @@ jobs:
           npx prisma generate --schema apps/auth-service/prisma/schema.prisma
           npx prisma generate --schema apps/clientes-service/prisma/schema.prisma
           npx prisma generate --schema apps/cobranza-service/prisma/schema.prisma
+          npx prisma generate --schema apps/gateway-service/prisma/schema.prisma
 
-      - name: Build (eventos + monolito + notificaciones + auth + clientes + cobranza)
+      - name: Build (eventos + monolito + notificaciones + auth + clientes + cobranza + gateway)
         run: npm run build:all
 
       - name: Prisma validate (todos los servicios)
@@ -64,6 +65,7 @@ jobs:
           npx prisma validate --schema apps/auth-service/prisma/schema.prisma
           npx prisma validate --schema apps/clientes-service/prisma/schema.prisma
           npx prisma validate --schema apps/cobranza-service/prisma/schema.prisma
+          npx prisma validate --schema apps/gateway-service/prisma/schema.prisma
 
       - name: Pruebas unitarias
         run: |
@@ -129,7 +131,28 @@ jobs:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/cobranza_svc
         run: npm run test:e2e:cobranza
 
-      - name: Lint (los cinco servicios)
+      - name: Crear base lógica de gateway (e2e)
+        run: |
+          node --input-type=module -e "
+            import pg from 'pg';
+            const cliente = new pg.Client({ connectionString: 'postgresql://app:cobranza123456789@localhost:5432/postgres' });
+            await cliente.connect();
+            await cliente.query('CREATE DATABASE gateway');
+            await cliente.end();
+          "
+
+      - name: Aplicar migraciones de gateway para e2e
+        working-directory: apps/gateway-service
+        env:
+          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/gateway
+        run: npx prisma migrate deploy
+
+      - name: Pruebas e2e (gateway-service)
+        env:
+          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/gateway
+        run: npm run test:e2e:gateway
+
+      - name: Lint (los seis servicios)
         run: npm run lint:all
 
       - name: Audit de dependencias (registro, sin bloquear)
@@ -137,6 +160,7 @@ jobs:
         run: |
           npm audit --json > audit-root.json 2>&1 || true
           npm audit --prefix apps/notificaciones-service --json > audit-notif.json 2>&1 || true
+          npm audit --prefix apps/gateway-service --json > audit-gateway.json 2>&1 || true
           echo "Audit completado (reporte en artefactos)."
 
       - name: Subir reportes de audit como artefacto
@@ -147,3 +171,4 @@ jobs:
           path: |
             audit-root.json
             audit-notif.json
+            audit-gateway.json

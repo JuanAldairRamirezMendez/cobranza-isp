@@ -1,0 +1,16 @@
+// Gateway service - solo para health check y metadata
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model HealthCheck {
+  id        String   @id @default(uuid())
+  timestamp DateTime @default(now())
+  service   String
+}
