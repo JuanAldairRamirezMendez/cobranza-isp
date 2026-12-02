@@ -7,7 +7,6 @@ import {
   HttpCode,
   Param,
   Post,
-  Put,
   Query,
   Headers,
   Inject,

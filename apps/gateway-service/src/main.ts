@@ -10,4 +10,4 @@ async function bootstrap() {
   await app.listen(port, '0.0.0.0');
   console.log(`API Gateway ejecutándose en puerto ${port}`);
 }
-bootstrap();
+void bootstrap();
