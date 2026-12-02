@@ -5,11 +5,7 @@ import {
   Controller,
   Get,
   HttpCode,
-  Param,
   Post,
-  Put,
-  Query,
-  Req,
   Headers,
   Inject,
 } from '@nestjs/common';
@@ -42,16 +38,12 @@ export class AuthGatewayController {
     return this.proxy.solicitar(BASE, '/auth/perfil', { autorizacion });
   }
 
-  @Roles('ADMIN')
-  @Put('usuario/:id/rol')
-  async actualizarRol(
-    @Param('id') id: string,
-    @Body('rol') rol: unknown,
-    @Headers('authorization') autorizacion?: string,
-  ) {
-    return this.proxy.solicitar(BASE, `/auth/usuario/${id}/rol`, {
-      method: 'PUT',
-      body: { rol },
+  @Public()
+  @Post('refresh')
+  @HttpCode(200)
+  async refrescar(@Headers('authorization') autorizacion?: string) {
+    return this.proxy.solicitar(BASE, '/auth/refresh', {
+      method: 'POST',
       autorizacion,
     });
   }
@@ -59,7 +51,7 @@ export class AuthGatewayController {
 
 @Controller('roles')
 export class RolesGatewayController {
-  constructor(private readonly proxy: ProxyHttpService) {}
+  constructor(@Inject(ProxyHttpService) private readonly proxy: ProxyHttpService) {}
 
   @Roles('ADMIN')
   @Get()
@@ -69,36 +61,14 @@ export class RolesGatewayController {
 
   @Roles('ADMIN')
   @Post()
+  @HttpCode(201)
   async crear(
-    @Body() datos: { nombre: string; descripcion?: string },
+    @Body() cuerpo: { nombre: string; descripcion?: string },
     @Headers('authorization') autorizacion?: string,
   ) {
     return this.proxy.solicitar(BASE, '/roles', {
       method: 'POST',
-      body: datos,
-      autorizacion,
-    });
-  }
-
-  @Roles('ADMIN')
-  @Put(':id')
-  async actualizar(
-    @Param('id') id: string,
-    @Body() datos: { nombre?: string; descripcion?: string },
-    @Headers('authorization') autorizacion?: string,
-  ) {
-    return this.proxy.solicitar(BASE, `/roles/${id}`, {
-      method: 'PUT',
-      body: datos,
-      autorizacion,
-    });
-  }
-
-  @Roles('ADMIN')
-  @Put(':id/inactivar')
-  async inactivar(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/roles/${id}/inactivar`, {
-      method: 'PUT',
+      body: cuerpo,
       autorizacion,
     });
   }

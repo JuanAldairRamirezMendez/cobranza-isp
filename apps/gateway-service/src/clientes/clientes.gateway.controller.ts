@@ -3,9 +3,7 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
-  HttpCode,
   Param,
   Post,
   Put,
@@ -15,7 +13,6 @@ import {
 } from '@nestjs/common';
 import { ProxyHttpService } from '../comun/proxy-http.service.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { Public } from '../auth/public.decorator.js';
 
 const BASE = 'CLIENTES_SERVICE_URL';
 
@@ -34,52 +31,44 @@ export class PlanesGatewayController {
 
   @Roles('ADMIN', 'COBRANZA')
   @Post()
-  async crear(@Body() datos: unknown, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, '/planes', { method: 'POST', body: datos, autorizacion });
-  }
-
-  @Get('resumen')
-  async resumen(@Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, '/planes/resumen', { autorizacion });
-  }
-
-  @Get(':id')
-  async uno(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/planes/${id}`, { autorizacion });
+  @HttpCode(201)
+  async crear(
+    @Body() cuerpo: { nombre: string; velocidadMbps: number; precioMensual: number },
+    @Headers('authorization') autorizacion?: string,
+  ) {
+    return this.proxy.solicitar(BASE, '/planes', {
+      method: 'POST',
+      body: cuerpo,
+      autorizacion,
+    });
   }
 
   @Roles('ADMIN', 'COBRANZA')
-  @Put(':id/cambiar-precio/:nuevoPrecio')
-  async cambiarPrecio(
-    @Param('id') id: string,
-    @Param('nuevoPrecio') nuevoPrecio: string,
-    @Headers('authorization') autorizacion?: string,
-  ) {
-    return this.proxy.solicitar(BASE, `/planes/${id}/cambiar-precio/${nuevoPrecio}`, {
-      method: 'PUT',
-      autorizacion,
-    });
+  @Get(':id')
+  async obtener(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
+    return this.proxy.solicitar(BASE, `/planes/${id}`, { autorizacion });
   }
 
   @Roles('ADMIN', 'COBRANZA')
   @Put(':id')
   async actualizar(
     @Param('id') id: string,
-    @Body() datos: unknown,
+    @Body() cuerpo: { nombre?: string; velocidadMbps?: number; precioMensual?: number; activo?: boolean },
     @Headers('authorization') autorizacion?: string,
   ) {
     return this.proxy.solicitar(BASE, `/planes/${id}`, {
       method: 'PUT',
-      body: datos,
+      body: cuerpo,
       autorizacion,
     });
   }
 
-  @Roles('ADMIN', 'COBRANZA')
-  @Put(':id/inactivar')
-  async inactivar(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/planes/${id}/inactivar`, {
-      method: 'PUT',
+  @Roles('ADMIN')
+  @Delete(':id')
+  @HttpCode(204)
+  async eliminar(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
+    return this.proxy.solicitar(BASE, `/planes/${id}`, {
+      method: 'DELETE',
       autorizacion,
     });
   }
@@ -87,35 +76,34 @@ export class PlanesGatewayController {
 
 @Controller('clientes')
 export class ClientesGatewayController {
-  constructor(private readonly proxy: ProxyHttpService) {}
+  constructor(@Inject(ProxyHttpService) private readonly proxy: ProxyHttpService) {}
 
   @Get()
-  async listar(
-    @Query('page') page?: string,
-    @Query('itemsPorPagina') itemsPorPagina?: string,
-    @Query('estado') estado?: string,
-    @Headers('authorization') autorizacion?: string,
-  ) {
+  async listar(@Query('page') page?: string, @Query('itemsPorPagina') itemsPorPagina?: string, @Headers('authorization') autorizacion?: string) {
     const q = new URLSearchParams();
     if (page) q.set('page', page);
     if (itemsPorPagina) q.set('itemsPorPagina', itemsPorPagina);
-    if (estado) q.set('estado', estado);
-    return this.proxy.solicitar(BASE, `/clientes?${q}`, { autorizacion });
+    const queryStr = q.toString() ? `?${q}` : '';
+    return this.proxy.solicitar(BASE, `/clientes${queryStr}`, { autorizacion });
   }
 
   @Roles('ADMIN', 'COBRANZA')
   @Post()
-  async crear(@Body() datos: unknown, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, '/clientes', { method: 'POST', body: datos, autorizacion });
+  @HttpCode(201)
+  async crear(
+    @Body() cuerpo: { tipoDocumento: string; documento: string; nombres: string; direccion: string; telefono: string; correo: string; consentimientoDatos?: boolean },
+    @Headers('authorization') autorizacion?: string,
+  ) {
+    return this.proxy.solicitar(BASE, '/clientes', {
+      method: 'POST',
+      body: cuerpo,
+      autorizacion,
+    });
   }
 
-  @Get('resumen')
-  async resumen(@Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, '/clientes/resumen', { autorizacion });
-  }
-
+  @Roles('ADMIN', 'COBRANZA')
   @Get(':id')
-  async uno(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
+  async obtener(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
     return this.proxy.solicitar(BASE, `/clientes/${id}`, { autorizacion });
   }
 
@@ -123,21 +111,22 @@ export class ClientesGatewayController {
   @Put(':id')
   async actualizar(
     @Param('id') id: string,
-    @Body() datos: unknown,
+    @Body() cuerpo: { nombres?: string; direccion?: string; telefono?: string; correo?: string; activo?: boolean },
     @Headers('authorization') autorizacion?: string,
   ) {
     return this.proxy.solicitar(BASE, `/clientes/${id}`, {
       method: 'PUT',
-      body: datos,
+      body: cuerpo,
       autorizacion,
     });
   }
 
-  @Roles('ADMIN', 'COBRANZA')
-  @Put(':id/inactivar')
-  async inactivar(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/clientes/${id}/inactivar`, {
-      method: 'PUT',
+  @Roles('ADMIN')
+  @Delete(':id')
+  @HttpCode(204)
+  async eliminar(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
+    return this.proxy.solicitar(BASE, `/clientes/${id}`, {
+      method: 'DELETE',
       autorizacion,
     });
   }
@@ -145,54 +134,57 @@ export class ClientesGatewayController {
 
 @Controller('contratos')
 export class ContratosGatewayController {
-  constructor(private readonly proxy: ProxyHttpService) {}
+  constructor(@Inject(ProxyHttpService) private readonly proxy: ProxyHttpService) {}
 
   @Get()
-  async listar(
-    @Query('page') page?: string,
-    @Query('itemsPorPagina') itemsPorPagina?: string,
-    @Query('estado') estado?: string,
-    @Query('clienteId') clienteId?: string,
-    @Headers('authorization') autorizacion?: string,
-  ) {
+  async listar(@Query('page') page?: string, @Query('itemsPorPagina') itemsPorPagina?: string, @Headers('authorization') autorizacion?: string) {
     const q = new URLSearchParams();
     if (page) q.set('page', page);
     if (itemsPorPagina) q.set('itemsPorPagina', itemsPorPagina);
-    if (estado) q.set('estado', estado);
-    if (clienteId) q.set('clienteId', clienteId);
-    return this.proxy.solicitar(BASE, `/contratos?${q}`, { autorizacion });
+    const queryStr = q.toString() ? `?${q}` : '';
+    return this.proxy.solicitar(BASE, `/contratos${queryStr}`, { autorizacion });
   }
 
   @Roles('ADMIN', 'COBRANZA')
   @Post()
-  async crear(@Body() datos: unknown, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, '/contratos', { method: 'POST', body: datos, autorizacion });
-  }
-
-  @Get('resumen')
-  async resumen(@Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, '/contratos/resumen', { autorizacion });
-  }
-
-  @Get(':id')
-  async uno(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/contratos/${id}`, { autorizacion });
-  }
-
-  @Roles('ADMIN', 'COBRANZA')
-  @Put(':id/activar')
-  async activar(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/contratos/${id}/activar`, {
-      method: 'PUT',
+  @HttpCode(201)
+  async crear(
+    @Body() cuerpo: { clienteId: number; planId: number; diaVencimiento: number; precioMensual: number },
+    @Headers('authorization') autorizacion?: string,
+  ) {
+    return this.proxy.solicitar(BASE, '/contratos', {
+      method: 'POST',
+      body: cuerpo,
       autorizacion,
     });
   }
 
   @Roles('ADMIN', 'COBRANZA')
-  @Put(':id/suspender')
-  async suspender(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/contratos/${id}/suspender`, {
+  @Get(':id')
+  async obtener(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
+    return this.proxy.solicitar(BASE, `/contratos/${id}`, { autorizacion });
+  }
+
+  @Roles('ADMIN', 'COBRANZA')
+  @Put(':id')
+  async actualizar(
+    @Param('id') id: string,
+    @Body() cuerpo: { diaVencimiento?: number; estado?: string; precioMensual?: number },
+    @Headers('authorization') autorizacion?: string,
+  ) {
+    return this.proxy.solicitar(BASE, `/contratos/${id}`, {
       method: 'PUT',
+      body: cuerpo,
+      autorizacion,
+    });
+  }
+
+  @Roles('ADMIN')
+  @Delete(':id')
+  @HttpCode(204)
+  async eliminar(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
+    return this.proxy.solicitar(BASE, `/contratos/${id}`, {
+      method: 'DELETE',
       autorizacion,
     });
   }

@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   Headers,
+  Inject,
 } from '@nestjs/common';
 import { ProxyHttpService } from '../comun/proxy-http.service.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -17,7 +18,7 @@ const BASE = 'NOTIFICACIONES_SERVICE_URL';
 
 @Controller('notificaciones')
 export class NotificacionesGatewayController {
-  constructor(private readonly proxy: ProxyHttpService) {}
+  constructor(@Inject(ProxyHttpService) private readonly proxy: ProxyHttpService) {}
 
   @Get()
   async listar(
@@ -26,7 +27,8 @@ export class NotificacionesGatewayController {
   ) {
     const q = new URLSearchParams();
     if (cobroId) q.set('cobroId', cobroId);
-    return this.proxy.solicitar(BASE, `/notificaciones?${q}`, { autorizacion });
+    const queryStr = q.toString() ? `?${q}` : '';
+    return this.proxy.solicitar(BASE, `/notificaciones${queryStr}`, { autorizacion });
   }
 
   @Roles('ADMIN')
