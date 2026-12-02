@@ -25,6 +25,9 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - Monorepo npm con UN lock en la raíz; los `package-lock.json` por workspace quedan fuera.
 - Cada servicio genera su cliente Prisma a `src/generated/prisma` (`output` en el schema) para
   no pisarse; el build copia el generado a `dist/generated` (script `scripts/copy-generated.mjs`).
+- El build de cada workspace ejecuta `prisma generate` antes de `nest build` (Railpack, Docker y
+  CI no necesitan pasos extra). `npm start` en la raíz aplica migraciones y arranca `dist/main.js`.
+  Node fijado en `.nvmrc` (22) para que Railpack use la misma versión que CI/Docker.
 - CI (GitHub Actions): lint, build, unit+e2e (Postgres service container) y `npm audit` que
   registra sin bloquear (pendiente remediar críticas/altas en M6). No se hace push/deploy sin aprobación.
 
