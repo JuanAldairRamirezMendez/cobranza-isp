@@ -266,3 +266,35 @@ Estado: DONE en local (verificado; pendiente commit, push y PR a dev; deploy rea
 Reversión: `git revert` del commit de M2; restaurar el seed en `main.ts` del monolito, el login local y los guards originales; eliminar el servicio `auth` del compose y las variables `AUTH_SERVICE_URL`/`DB_NAME_AUTH`; la base `auth` puede descartarse sin afectar `cobranza`.
 Notas: La copia legacy de `Usuario` en el monolito mantiene las FK de `Pago`/`Auditoria`; si en el futuro se crean usuarios solo en auth, un `usuarioId` nuevo en un pago fallará la FK hasta que se elimine la restricción (M4/M7). `auth-service` aún no expone alta de usuarios (solo login, perfil, cambio de rol y consulta de roles). El proxy y la validación stateless son deliberadamente temporales: el gateway de M5 asumirá el enrutamiento y la validación centralizada.
 
+
+## [BUILD] M3 — 2026-12-02 — Clientes (clientes-service, copia verificada, eventos y proxy)
+Tipo: FEATURE
+Referencias del plan: PLAN-REV2.md §2 (arquitectura objetivo), §3 (contratos de eventos), §5 (fase M3)
+Alcance: Extraer planes, clientes y contratos a `apps/clientes-service` con base lógica propia (`clientes`). El monolito mantiene las rutas públicas como proxy temporal y espeja localmente lo escrito porque sigue generando cobros hasta M4. Sin cambios de contrato público.
+Decisiones:
+- `clientes-service` es la fuente de verdad de planes, clientes y contratos. La copia inicial se hace con un script idempotente que conserva ids/fechas, ajusta secuencias y **verifica** conteos, contratos activos y suma de precios antes de dar por buena la migración.
+- Mientras cobros siga en el monolito (M3), el proxy espeja en su base local cada plan/cliente/contrato escrito en el servicio. Es "best effort" y se elimina en M4, cuando cobranza-service mantenga su copia por eventos.
+- `clientes-service` publica `ContratoActivado`, `ContratoActualizado` y `ContratoSuspendido`. Se añadió `precioMensual` (opcional) a los dos primeros para que cobranza facture sin consultar a clientes.
+- Rutas `/interno` (consultas servicio a servicio) cerradas por defecto y protegidas con `INTERNO_TOKEN` (comparación en tiempo constante); no se exponen por el gateway.
+- Guards globales JWT + rol en el servicio nuevo; la validación es stateless (los usuarios viven en auth).
+- Los errores de duplicado/inactivo pasan de 500 a 400/404 (mejora documentada).
+Cambios:
+- Nuevo `apps/clientes-service`: scaffold, `prisma/schema.prisma` + migración `20261202052553_init`, auth (guards/decoradores/estrategia), eventos, planes, clientes, contratos, interno, salud, unitarias (6), e2e (13), script de copia y Dockerfile.
+- Monolito: `comun/` con `ProxyHttpService` y `CopiaLocalService`; los servicios de planes/clientes/contratos pasan a cliente HTTP con reenvío de `Authorization`; controladores con `CLIENTES_SERVICE_URL`; `GET /contratos/resumen` y `GET /planes/resumen` se declaran antes de `:id` (antes los absorbía la ruta paramétrica).
+- e2e de seguridad: el stub ahora también responde `GET /clientes`; se define `CLIENTES_SERVICE_URL`.
+- Infra: compose con `clientes` (3005→3001) y `CLIENTES_SERVICE_URL`/`INTERNO_TOKEN` en api; `docker/init-db.sql` crea `clientes`; Dockerfiles de los 4 servicios copian el nuevo `package.json`; CI genera/valida/compila/prueba y migra la base `clientes` para e2e.
+- Raíz: `build:clientes`, `test:clientes`, `test:e2e:clientes`, `start:dev:clientes`; `build:all`/`lint:all` incluyen clientes. README, AGENTS y `.env.example` actualizados.
+Comandos:
+- npm install --legacy-peer-deps
+- DATABASE_URL=postgresql://app:test@127.0.0.1:5435/clientes npx prisma migrate dev --name init
+- NODE_ENV=production npm run build:all
+- npm run test; npm run test:notificaciones; npm run test:auth; npm run test:clientes; npm run lint:all
+- DATABASE_URL=<postgres temporal>/cobranza_e2e npm run test:e2e
+- DATABASE_URL=<postgres temporal>/clientes_e2e npm run test:e2e:clientes
+- ORIGEN_DATABASE_URL=.../cobranza_demo DESTINO_DATABASE_URL=.../clientes_demo node apps/clientes-service/scripts/copiar-desde-monolito.mjs
+- docker build -f apps/{clientes-service,monolito,auth-service,notificaciones-service}/Dockerfile .
+- Humo con contenedores: auth + clientes + monolito sobre bases temporales; login, alta de plan/cliente/contrato vía proxy, duplicado 400, espejo local y generación de cobros.
+Verificación: build con NODE_ENV=production PASS (4 servicios); unit 2/2 monolito, 4/4 notificaciones, 7/7 auth, 6/6 clientes; lint:all exit 0; e2e monolito 31/31 (6 archivos), auth 12/12, clientes 13/13; docker build 4/4 PASS; copia PASS (2 planes, 2 clientes, 2 contratos; conteos y suma 219.80 coinciden; `--verificar` PASS); humo PASS: login 200, alta de plan/cliente/contrato vía proxy, duplicado 400, espejo local 1/1/1, `POST /cobros/generar` → 1 generado, `/contratos/resumen` → 1 ACTIVO.
+Estado: DONE en local (pendiente commit, push y PR a dev; deploy real en M7).
+Reversión: `git revert` del commit de M3; devolver los servicios de planes/clientes/contratos del monolito a Prisma, eliminar `comun/`, quitar el servicio `clientes` del compose y las variables `CLIENTES_SERVICE_URL`/`DB_NAME_CLIENTES`/`INTERNO_TOKEN`; la base `clientes` puede descartarse (el monolito conserva sus datos).
+Notas: La copia debe ejecutarse **antes** de enrutar tráfico al servicio para que los ids no choquen con los nuevos. Si el espejo local falla, la operación remota ya confirmada no se revierte (se registra el aviso); es deuda transitoria de M3. Los eventos de contrato aún no tienen outbox (M6): sin broker se pierden y cobranza deberá reconciliar. `clientes-service` no expone alta de usuarios (eso es auth).

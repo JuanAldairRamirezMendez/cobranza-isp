@@ -33,6 +33,13 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
   tarda hasta el TTL de 1 h) y hace de **proxy temporal** de `/auth` y `/roles` hasta que el
   gateway (M5) enrute esas rutas. La tabla `Usuario` del monolito se conserva como copia legacy
   para las claves foráneas de `Pago`/`Auditoria` hasta el corte final.
+- Fase M3: `clientes-service` es dueño de planes, clientes y contratos (base lógica `clientes`).
+  El monolito mantiene `/planes`, `/clientes` y `/contratos` como **proxy temporal** y espeja en
+  su base local lo que se escribe, porque hasta M4 sigue generando cobros. La copia inicial se
+  hace con `apps/clientes-service/scripts/copiar-desde-monolito.mjs` (idempotente y con
+  verificación de conteos). `clientes-service` publica `ContratoActivado/Actualizado/Suspendido`
+  (con `precioMensual`) para que cobranza mantenga su copia local; las rutas `/interno` se
+  protegen con `INTERNO_TOKEN`.
 - CI (GitHub Actions): lint, build, unit+e2e (Postgres service container) y `npm audit` que
   registra sin bloquear (pendiente remediar críticas/altas en M6). No se hace push/deploy sin aprobación.
 
@@ -52,3 +59,6 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
   Ramas `dev` y `feature/m1-ci-railway` en origin. Pendiente: deploy real (M7) y merge dev→main.
 - [x] Fase M2: Auth (auth-service con base `auth`, login/perfil/roles, validación JWT stateless
   en el monolito, proxy temporal `/auth` y `/roles`, compose/CI/docs). Pendiente: M3 Clientes.
+- [x] Fase M3: Clientes (clientes-service con base `clientes`, CRUD de planes/clientes/contratos,
+  eventos de contrato, copia verificada desde el monolito, proxy + espejo local, compose/CI/docs).
+  Pendiente: M4 Cobranza.

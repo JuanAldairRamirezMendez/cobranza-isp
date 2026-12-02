@@ -1,7 +1,8 @@
-/* Copyright NetAndes Telecom 2026 — Contratos (monolito modular) */
+/* Copyright NetAndes Telecom 2026 — Contratos (proxy temporal a clientes-service) */
 
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { Injectable } from '@nestjs/common';
+import { ProxyHttpService } from '../comun/proxy-http.service.js';
+import { CopiaLocalService } from '../comun/copia-local.service.js';
 
 export enum EnumEstadoContrato {
   ACTIVO = 'ACTIVO',
@@ -26,108 +27,71 @@ export type ContratoCreateInput = {
   diaVencimiento: number;
 };
 
+const BASE = 'CLIENTES_SERVICE_URL';
+
 @Injectable()
 export class ContratosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly proxy: ProxyHttpService,
+    private readonly copia: CopiaLocalService,
+  ) {}
 
-  async crear(
-    datos: ContratoCreateInput,
-  ): Promise<ContratoConPlanYCliente> {
-    const plan = await this.prisma.plan.findUnique({ where: { id: datos.planId } });
-
-    if (!plan) {
-      throw new NotFoundException(`Plan con ID ${datos.planId} no existe`);
-    }
-
-    if (!plan.activo) {
-      throw new Error(`El plan "${plan.nombre}" ya no está activo`);
-    }
-
-    const cliente = await this.prisma.cliente.findUnique({ where: { id: datos.clienteId } });
-
-    if (!cliente || !cliente.activo) {
-      throw new NotFoundException(`Cliente con ID ${datos.clienteId} no existe o está inactivo`);
-    }
-
-    const contrato = await this.prisma.contrato.create({
-      data: {
-        planId: datos.planId,
-        clienteId: datos.clienteId,
-        diaVencimiento: datos.diaVencimiento ?? 30,
-        estado: EnumEstadoContrato.ACTIVO,
-      },
-      include: { cliente: { select: { id: true, nombres: true } }, plan: { select: { id: true, nombre: true } } },
+  async crear(datos: ContratoCreateInput, autorizacion?: string): Promise<ContratoConPlanYCliente> {
+    const contrato = await this.proxy.solicitar<ContratoConPlanYCliente>(BASE, '/contratos', {
+      method: 'POST',
+      body: datos,
+      autorizacion,
     });
-
-    return contrato as ContratoConPlanYCliente;
+    await this.copia.espejarContrato(contrato);
+    return contrato;
   }
 
   async listar(
     page = 0,
     itemsPorPagina = 20,
     filtros?: { estado?: EnumEstadoContrato },
+    autorizacion?: string,
   ): Promise<{ pagina: number; totalItems: number; itemsPorPagina: number; items: ContratoConPlanYCliente[] }> {
-    const donde: any = {};
-    if (filtros?.estado) donde.estado = filtros.estado;
-
-    const total = await this.prisma.contrato.count({ where: donde });
-
-    const items = await this.prisma.contrato.findMany({
-      where: donde || {},
-      orderBy: { fechaAlta: 'desc' },
-      skip: page * itemsPorPagina,
-      take: itemsPorPagina,
-      include: { cliente: { select: { id: true, nombres: true } }, plan: { select: { id: true, nombre: true, activo: true } } },
-    });
-
-    return {
-      pagina: page + 1,
-      totalItems: total,
-      itemsPorPagina: items.length,
-      items: items as ContratoConPlanYCliente[],
-    };
-  }
-
-  async uno(id: number): Promise<ContratoConPlanYCliente> {
-    const contrato = await this.prisma.contrato.findUnique({ where: { id }, include: { cliente: true, plan: true } });
-    if (!contrato) {
-      throw new NotFoundException(`Contrato no encontrado con ID ${id}`);
+    const query = new URLSearchParams({ page: String(page), itemsPorPagina: String(itemsPorPagina) });
+    if (filtros?.estado) {
+      query.set('estado', filtros.estado);
     }
-    return contrato as ContratoConPlanYCliente;
+    return this.proxy.solicitar(BASE, `/contratos?${query}`, { autorizacion });
   }
 
-  async suspender(id: number): Promise<ContratoConPlanYCliente> {
-    const original = await this.uno(id);
+  async uno(id: number, autorizacion?: string): Promise<ContratoConPlanYCliente> {
+    return this.proxy.solicitar(BASE, `/contratos/${id}`, { autorizacion });
+  }
 
-    await this.prisma.contrato.update({ where: { id }, data: { estado: EnumEstadoContrato.SUSPENDIDO } });
-
-    return this.uno(id);
+  async suspender(id: number, autorizacion?: string): Promise<ContratoConPlanYCliente> {
+    const contrato = await this.proxy.solicitar<ContratoConPlanYCliente>(BASE, `/contratos/${id}/suspender`, {
+      method: 'PUT',
+      autorizacion,
+    });
+    await this.copia.espejarContrato(contrato);
+    return contrato;
   }
 
   async cambiarEstado(
     id: number,
     nuevoEstado: EnumEstadoContrato,
+    autorizacion?: string,
   ): Promise<ContratoConPlanYCliente> {
-    const original = await this.uno(id);
-
-    if (original.estado === EnumEstadoContrato.CANCELADO) {
-      throw new Error(`No se puede cambiar de estado de un contrato cancelado`);
-    }
-
-    await this.prisma.contrato.update({ where: { id }, data: { estado: nuevoEstado } });
-
-    return this.uno(id);
+    const contrato = await this.proxy.solicitar<ContratoConPlanYCliente>(
+      BASE,
+      `/contratos/${id}/cambiar-estado/${nuevoEstado}`,
+      { method: 'PUT', autorizacion },
+    );
+    await this.copia.espejarContrato(contrato);
+    return contrato;
   }
 
-  async contarPorEstado(): Promise<{ ACTIVO: number; SUSPENDIDO: number; CANCELADO: number; total: number }> {
-    const [ACTIVO, SUSPENDIDO, CANCELADO] = await Promise.all([
-      this.prisma.contrato.count({ where: { estado: EnumEstadoContrato.ACTIVO } }),
-      this.prisma.contrato.count({ where: { estado: EnumEstadoContrato.SUSPENDIDO } }),
-      this.prisma.contrato.count({ where: { estado: EnumEstadoContrato.CANCELADO } }),
-    ]);
-
-    const total = await this.prisma.contrato.count();
-
-    return { ACTIVO: Number(ACTIVO), SUSPENDIDO: Number(SUSPENDIDO), CANCELADO: Number(CANCELADO), total: Number(total) };
+  async contarPorEstado(autorizacion?: string): Promise<{
+    ACTIVO: number;
+    SUSPENDIDO: number;
+    CANCELADO: number;
+    total: number;
+  }> {
+    return this.proxy.solicitar(BASE, '/contratos/resumen', { autorizacion });
   }
 }

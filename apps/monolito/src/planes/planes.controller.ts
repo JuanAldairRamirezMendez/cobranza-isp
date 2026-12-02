@@ -1,6 +1,6 @@
-/* Copyright NetAndes Telecom 2026 — Planes */
+/* Copyright NetAndes Telecom 2026 — Planes (proxy temporal a clientes-service) */
 
-import { Controller, Get, Post, Put, Query, Body, Param } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Put, Query } from '@nestjs/common';
 import { PlanesService, type PlanConContratos, type PlanCreateInput, type PlanUpdateInput } from './planes.service.js';
 
 @Controller('planes')
@@ -11,39 +11,49 @@ export class PlanesController {
   async listar(
     @Query('page') page?: string,
     @Query('itemsPorPagina') itemsPorPagina?: string,
+    @Headers('authorization') autorizacion?: string,
   ) {
-    const p = Number(page ?? '0');
-    const ip = Number(itemsPorPagina ?? '20');
-    return this.servicio.listar(p, ip);
+    return this.servicio.listar(Number(page ?? '0'), Number(itemsPorPagina ?? '20'), autorizacion);
   }
 
   @Post()
-  async crear(@Body() datos: PlanCreateInput): Promise<PlanConContratos> {
-    return await this.servicio.crear(datos);
-  }
-
-  @Get(':id')
-  async uno(@Param('id') idRuta: string) {
-    return this.servicio.uno(Number(idRuta));
-  }
-
-  @Put(':id/cambiar-precio/:nuevoPrecio')
-  async cambiarPrecio(@Param('id') idRuta: string, @Param('nuevoPrecio') nuevoPrecio: any) {
-    return await this.servicio.actualizar(Number(idRuta), { precioMensual: nuevoPrecio });
-  }
-
-  @Put(':id')
-  async actualizar(@Param('id') idRuta: string, @Body() datos: PlanUpdateInput): Promise<PlanConContratos> {
-    return await this.servicio.actualizar(Number(idRuta), datos);
-  }
-
-  @Put(':id/inactivar')
-  async inactivar(@Param('id') idRuta: string) {
-    return await this.servicio.inactivar(Number(idRuta));
+  async crear(
+    @Body() datos: PlanCreateInput,
+    @Headers('authorization') autorizacion?: string,
+  ): Promise<PlanConContratos> {
+    return this.servicio.crear(datos, autorizacion);
   }
 
   @Get('resumen')
-  async resumen() {
-    return this.servicio.contarPorEstado();
+  async resumen(@Headers('authorization') autorizacion?: string) {
+    return this.servicio.contarPorEstado(autorizacion);
+  }
+
+  @Get(':id')
+  async uno(@Param('id') idRuta: string, @Headers('authorization') autorizacion?: string) {
+    return this.servicio.uno(Number(idRuta), autorizacion);
+  }
+
+  @Put(':id/cambiar-precio/:nuevoPrecio')
+  async cambiarPrecio(
+    @Param('id') idRuta: string,
+    @Param('nuevoPrecio') nuevoPrecio: string,
+    @Headers('authorization') autorizacion?: string,
+  ) {
+    return this.servicio.actualizar(Number(idRuta), { precioMensual: nuevoPrecio }, autorizacion);
+  }
+
+  @Put(':id')
+  async actualizar(
+    @Param('id') idRuta: string,
+    @Body() datos: PlanUpdateInput,
+    @Headers('authorization') autorizacion?: string,
+  ): Promise<PlanConContratos> {
+    return this.servicio.actualizar(Number(idRuta), datos, autorizacion);
+  }
+
+  @Put(':id/inactivar')
+  async inactivar(@Param('id') idRuta: string, @Headers('authorization') autorizacion?: string) {
+    return this.servicio.inactivar(Number(idRuta), autorizacion);
   }
 }

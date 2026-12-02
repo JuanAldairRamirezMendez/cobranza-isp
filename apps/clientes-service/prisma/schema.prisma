@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TipoDocumento {
+  DNI
+  RUC
+  CE
+}
+
+enum EstadoContrato {
+  ACTIVO
+  SUSPENDIDO
+  CANCELADO
+}
+
+model Plan {
+  id            Int        @id @default(autoincrement())
+  nombre        String     @unique @db.VarChar(100)
+  velocidadMbps Int
+  precioMensual Decimal    @db.Decimal(10, 2)
+  activo        Boolean    @default(true)
+  creadoEn      DateTime   @default(now())
+  actualizadoEn DateTime   @updatedAt
+  contratos     Contrato[]
+}
+
+model Cliente {
+  id                  Int           @id @default(autoincrement())
+  tipoDocumento       TipoDocumento
+  documento           String        @unique @db.VarChar(20)
+  nombres             String        @db.VarChar(200)
+  direccion           String        @db.VarChar(300)
+  telefono            String        @db.VarChar(20)
+  correo              String        @db.VarChar(150)
+  consentimientoDatos Boolean       @default(true)
+  activo              Boolean       @default(true)
+  creadoEn            DateTime      @default(now())
+  actualizadoEn       DateTime      @updatedAt
+  contratos           Contrato[]
+}
+
+model Contrato {
+  id             Int            @id @default(autoincrement())
+  clienteId      Int
+  planId         Int
+  fechaAlta      DateTime       @default(now())
+  diaVencimiento Int
+  estado         EstadoContrato @default(ACTIVO)
+  creadoEn       DateTime       @default(now())
+  actualizadoEn  DateTime       @updatedAt
+  cliente        Cliente        @relation(fields: [clienteId], references: [id])
+  plan           Plan           @relation(fields: [planId], references: [id])
+
+  @@index([estado])
+  @@index([clienteId])
+}

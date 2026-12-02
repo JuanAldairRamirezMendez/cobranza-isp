@@ -1,7 +1,8 @@
-/* Copyright NetAndes Telecom 2026 — Clientes */
+/* Copyright NetAndes Telecom 2026 — Clientes (proxy temporal a clientes-service) */
 
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
+import { Injectable } from '@nestjs/common';
+import { ProxyHttpService } from '../comun/proxy-http.service.js';
+import { CopiaLocalService } from '../comun/copia-local.service.js';
 
 export type ClienteConPlan = {
   id: number;
@@ -29,81 +30,54 @@ export type ClienteCreateInput = {
 
 export type ClienteUpdateInput = Partial<Omit<ClienteConPlan, 'id' | 'creadoEn' | 'actualizadoEn'>>;
 
+const BASE = 'CLIENTES_SERVICE_URL';
+
 @Injectable()
 export class ClientesModuleService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly proxy: ProxyHttpService,
+    private readonly copia: CopiaLocalService,
+  ) {}
 
-  async crear(datos: ClienteCreateInput): Promise<ClienteConPlan> {
-    const existente = await this.prisma.cliente.findUnique({ where: { documento: datos.documento } });
-
-    if (existente) {
-      throw new Error(`El documento ${datos.documento} ya está registrado`);
-    }
-
-    const cliente = await this.prisma.cliente.create({
-      data: {
-        tipoDocumento: datos.tipoDocumento,
-        documento: datos.documento,
-        nombres: datos.nombres,
-        direccion: datos.direccion ?? '',
-        telefono: datos.telefono ?? '',
-        correo: datos.correo ?? '',
-        consentimientoDatos: datos.consentimientoDatos ?? true,
-      },
+  async crear(datos: ClienteCreateInput, autorizacion?: string): Promise<ClienteConPlan> {
+    const cliente = await this.proxy.solicitar<ClienteConPlan>(BASE, '/clientes', {
+      method: 'POST',
+      body: datos,
+      autorizacion,
     });
-
+    await this.copia.espejarCliente(cliente);
     return cliente;
   }
 
   async listar(
     page = 0,
     itemsPorPagina = 20,
+    autorizacion?: string,
   ): Promise<{ pagina: number; totalItems: number; itemsPorPagina: number; items: ClienteConPlan[] }> {
-    const [total, items] = await Promise.all([
-      this.prisma.cliente.count(),
-      this.prisma.cliente.findMany({ skip: page * itemsPorPagina, take: itemsPorPagina }),
-    ]);
-
-    return {
-      pagina: page + 1,
-      totalItems: total,
-      itemsPorPagina: items.length,
-      items: items.map((cliente) => ({
-        ...cliente,
-        tipoDocumento: cliente.tipoDocumento,
-      })) as ClienteConPlan[],
-    };
+    const query = new URLSearchParams({ page: String(page), itemsPorPagina: String(itemsPorPagina) });
+    return this.proxy.solicitar(BASE, `/clientes?${query}`, { autorizacion });
   }
 
-  async uno(id: number): Promise<ClienteConPlan> {
-    const cliente = await this.prisma.cliente.findUnique({ where: { id } });
-    if (!cliente) {
-      throw new NotFoundException(`Cliente no encontrado con ID ${id}`);
-    }
+  async uno(id: number, autorizacion?: string): Promise<ClienteConPlan> {
+    return this.proxy.solicitar(BASE, `/clientes/${id}`, { autorizacion });
+  }
+
+  async actualizar(id: number, datos: ClienteUpdateInput, autorizacion?: string): Promise<ClienteConPlan> {
+    const cliente = await this.proxy.solicitar<ClienteConPlan>(BASE, `/clientes/${id}`, {
+      method: 'PUT',
+      body: datos,
+      autorizacion,
+    });
+    await this.copia.espejarCliente(cliente);
     return cliente;
   }
 
-  async actualizar(id: number, datos: Partial<Omit<ClienteConPlan, 'id' | 'creadoEn' | 'actualizadoEn'>>): Promise<ClienteConPlan> {
-    const original = await this.uno(id);
-    const actualizado = await this.prisma.cliente.update({
-      where: { id },
-      data: {
-        tipoDocumento: datos.tipoDocumento ?? original.tipoDocumento,
-        documento: datos.documento ?? original.documento,
-        nombres: datos.nombres ?? original.nombres,
-        direccion: datos.direccion ?? original.direccion,
-        telefono: datos.telefono ?? original.telefono,
-        correo: datos.correo ?? original.correo,
-        consentimientoDatos: datos.consentimientoDatos ?? original.consentimientoDatos,
-        activo: datos.activo ?? original.activo,
-      },
+  async inactivar(id: number, autorizacion?: string): Promise<ClienteConPlan> {
+    const cliente = await this.proxy.solicitar<ClienteConPlan>(BASE, `/clientes/${id}/inactivar`, {
+      method: 'PUT',
+      autorizacion,
     });
-    return actualizado;
-  }
-
-  async inactivar(id: number): Promise<ClienteConPlan> {
-    const original = await this.uno(id);
-    const actualizado = await this.prisma.cliente.update({ where: { id }, data: { activo: false } });
-    return actualizado;
+    await this.copia.espejarCliente(cliente);
+    return cliente;
   }
 }

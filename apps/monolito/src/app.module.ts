@@ -13,6 +13,7 @@ import { SeguridadModule } from './seguridad/seguridad.module.js';
 import { RolModule } from './roles/roles.module.js';
 import { RecordatoriosModule } from './recordatorios/recordatorios.module.js';
 import { EventosModule } from './eventos/eventos.module.js';
+import { ComunModule } from './comun/comun.module.js';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { EventosModule } from './eventos/eventos.module.js';
     RolModule,
     RecordatoriosModule,
     EventosModule,
+    ComunModule,
   ],
 })
 export class AppModule {}

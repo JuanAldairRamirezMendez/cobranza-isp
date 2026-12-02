@@ -18,6 +18,8 @@ export interface ContratoActivadoDatos {
   planId: number;
   fechaAlta: string; // ISO 8601
   diaVencimiento: number;
+  /** Precio vigente del plan al momento del evento: permite a cobranza facturar sin consultar clientes. */
+  precioMensual?: number;
 }
 
 export interface ContratoActualizadoDatos {
@@ -26,6 +28,8 @@ export interface ContratoActualizadoDatos {
   planId?: number;
   diaVencimiento?: number;
   estado?: 'ACTIVO' | 'SUSPENDIDO' | 'CANCELADO';
+  /** Precio vigente del plan (incluido cuando la actualización puede afectar el monto). */
+  precioMensual?: number;
 }
 
 export interface ContratoSuspendidoDatos {
