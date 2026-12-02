@@ -21,6 +21,9 @@ export class ConfigService {
     // URL interna del auth-service. El monolito solo la usa como proxy temporal
     // de /auth y /roles hasta que el gateway (M5) enrute esas rutas.
     this.config['AUTH_SERVICE_URL'] = process.env.AUTH_SERVICE_URL || 'http://127.0.0.1:3002';
+    // URL interna de clientes-service (M3): proxy temporal de /planes, /clientes
+    // y /contratos. Se elimina al enrutar por el gateway (M5).
+    this.config['CLIENTES_SERVICE_URL'] = process.env.CLIENTES_SERVICE_URL || 'http://127.0.0.1:3001';
   }
 
   obtener(key: string): string {
