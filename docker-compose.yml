@@ -139,5 +139,33 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  gateway:
+    build:
+      context: .
+      dockerfile: apps/gateway-service/Dockerfile
+    environment:
+      PORT: 3000
+      DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_GATEWAY:-gateway}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      AUTH_SERVICE_URL: http://auth:3002
+      CLIENTES_SERVICE_URL: http://clientes:3001
+      COBRANZA_SERVICE_URL: http://cobranza:3005
+      NOTIFICACIONES_SERVICE_URL: http://notificaciones:3003
+      INTERNO_TOKEN: ${INTERNO_TOKEN:?Define INTERNO_TOKEN en el archivo .env}
+    ports:
+      - "${GATEWAY_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      auth:
+        condition: service_started
+      clientes:
+        condition: service_started
+      cobranza:
+        condition: service_started
+      notificaciones:
+        condition: service_started
+
 volumes:
   dbdata:

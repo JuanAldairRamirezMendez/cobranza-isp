@@ -13,11 +13,11 @@ cp .env.example .env        # y cambia DB_PASSWORD y JWT_SECRET
 docker compose up --build
 curl localhost:3000/health  # -> {"status":"ok"}
 ```
-`docker compose` levanta seis contenedores: `db` (Postgres 16 con las bases lógicas
-`cobranza`, `auth`, `clientes` y `notificaciones`), `rabbitmq`, `auth` (3004), `clientes`
-(3005), `api` (3002) y `notificaciones` (3003). El script `docker/init-db.sql` crea las
-bases de los servicios **solo con el volumen vacío**; si ya tenías datos, créalas a mano
-(ver el propio script).
+`docker compose` levanta siete contenedores: `db` (Postgres 16 con las bases lógicas
+`cobranza`, `auth`, `clientes`, `notificaciones` y `gateway`), `rabbitmq`, `auth` (3004),
+`clientes` (3005), `api` (3002), `notificaciones` (3003) y `gateway` (3000). El script
+`docker/init-db.sql` crea las bases de los servicios **solo con el volumen vacío**; si ya
+tenías datos, créalas a mano (ver el propio script).
 
 ## Desarrollo sin Docker
 ```bash
@@ -25,6 +25,7 @@ npm install
 npm run start:dev           # monolito en :3000 (proxy de /auth, /roles, /planes, /clientes y /contratos)
 npm run start:dev:auth      # auth-service en :3002 (DATABASE_URL propia o DB_NAME_AUTH=auth)
 npm run start:dev:clientes  # clientes-service en :3001 (DB_NAME_CLIENTES=clientes)
+npm run start:dev:gateway   # gateway-service en :3000 (DB_NAME_GATEWAY=gateway)
 ```
 
 ## Pruebas y base de datos
@@ -34,17 +35,23 @@ npm run test                                     # unitarias del monolito
 npm run test:notificaciones                      # unitarias de notificaciones
 npm run test:auth                                # unitarias de auth
 npm run test:clientes                            # unitarias de clientes
+npm run test:cobranza                            # unitarias de cobranza
+npm run test:gateway                             # unitarias de gateway
 npm run test:e2e                                 # e2e del monolito
 npm run test:e2e:auth                            # e2e de auth (BD auth migrada)
 npm run test:e2e:clientes                        # e2e de clientes (BD clientes migrada)
-npm run lint:all                                 # linter de los cuatro servicios
-npm run build:all                                # compilación de los cuatro servicios
+npm run test:e2e:cobranza                        # e2e de cobranza (BD cobranza_svc migrada)
+npm run test:e2e:gateway                         # e2e de gateway (BD gateway migrada)
+npm run lint:all                                 # linter de los seis servicios
+npm run build:all                                # compilación de los seis servicios
 ```
 Los e2e esperan una base migrada. Para aislarlos en local:
 ```bash
 DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/cobranza_e2e npx prisma migrate deploy --schema apps/monolito/prisma/schema.prisma
 DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/auth_e2e     npx prisma migrate deploy --schema apps/auth-service/prisma/schema.prisma
 DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/clientes_e2e npx prisma migrate deploy --schema apps/clientes-service/prisma/schema.prisma
+DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/cobranza_svc_e2e npx prisma migrate deploy --schema apps/cobranza-service/prisma/schema.prisma
+DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/gateway_e2e   npx prisma migrate deploy --schema apps/gateway-service/prisma/schema.prisma
 ```
 
 ### Copiar los datos del monolito a clientes-service (M3)
@@ -62,13 +69,16 @@ precios no coinciden. Durante M3 el monolito espeja en su base local lo que se e
 clientes-service para que la generación de cobros siga funcionando.
 
 ## Despliegue en Railway (Slice 7 + M1 + M2 + M3)
-El sistema son cuatro servicios (monolito API + auth-service + clientes-service +
-notificaciones-service) más el broker RabbitMQ y PostgreSQL. El cliente Prisma se genera dentro del `build` de cada workspace
+El sistema son seis servicios (monolito API + auth-service + clientes-service +
+cobranza-service + notificaciones-service + gateway-service) más el broker RabbitMQ y
+PostgreSQL. El cliente Prisma se genera dentro del `build` de cada workspace
 (`prisma generate`), así que el build funciona igual en Railway, Docker y CI sin pasos manuales.
 El arranque de producción aplica migraciones pendientes y ejecuta `dist/main.js` (no recompila
 en runtime). Desde M2 el monolito valida el JWT de forma stateless y hace de **proxy temporal**
 de `/auth` y `/roles` hacia `auth-service`; desde M3 hace lo mismo con `/planes`, `/clientes` y
-`/contratos` hacia `clientes-service`. En M5 el gateway asumirá ese enrutamiento.
+`/contratos` hacia `clientes-service`; desde M4 hace lo mismo con `/cobros`, `/pagos` y
+`/recordatorios` hacia `cobranza-service`. En M5 el gateway asume todo el enrutamiento
+y el monolito deja de ser proxy.
 
 ### Builders soportados
 - **Railpack (raíz del repo)**: Railway detecta el monorepo (`workspaces`), ejecuta `npm run build`
@@ -86,18 +96,22 @@ Conecta `JuanAldairRamirezMendez/cobranza-isp` y despliega desde `main` (o `dev`
 | `api` (monolito) | `apps/monolito/Dockerfile` | `/health` | 3000 |
 | `auth` | `apps/auth-service/Dockerfile` | `/health` | 3002 |
 | `clientes` | `apps/clientes-service/Dockerfile` | `/health` | 3001 |
+| `cobranza` | `apps/cobranza-service/Dockerfile` | `/health` | 3005 |
 | `notificaciones` | `apps/notificaciones-service/Dockerfile` | `/notificaciones` | 3000 |
+| `gateway` | `apps/gateway-service/Dockerfile` | `/health` | 3000 |
 | `rabbitmq` | imagen `rabbitmq:3.13-management-alpine` | — | 5672 |
 | `postgres` | servicio PostgreSQL de Railway | — | 5432 |
 
 ### 3. Variables de entorno (sin secretos en el repo)
-- **api**:
+- **api** (monolito - proxy temporal hasta M5 completo):
   - `DATABASE_URL` (referencia al Postgres de Railway, base `cobranza`)
   - `JWT_SECRET` (≥32 caracteres; el **mismo** que en auth)
   - `JWT_EXPIRES_IN=1h`
   - `AUTH_SERVICE_URL=http://auth.railway.internal:3002` (red privada; fija `PORT=3002` en auth)
   - `CLIENTES_SERVICE_URL=http://clientes.railway.internal:3001` (red privada)
-  - `INTERNO_TOKEN` (el mismo que en clientes; protege las rutas `/interno`)
+  - `COBRANZA_SERVICE_URL=http://cobranza.railway.internal:3005` (red privada)
+  - `NOTIFICACIONES_SERVICE_URL=http://notificaciones.railway.internal:3003` (red privada)
+  - `INTERNO_TOKEN` (el mismo que en clientes/cobranza; protege las rutas `/interno`)
   - `RABBITMQ_URL` (referencia al RabbitMQ, p.ej. `amqp://usuario:clave@host:5672`)
   - `PORT` la inyecta Railway (no la configures)
 - **auth**:
@@ -112,10 +126,27 @@ Conecta `JuanAldairRamirezMendez/cobranza-isp` y despliega desde `main` (o `dev`
   - `INTERNO_TOKEN` (el mismo que api)
   - `RABBITMQ_URL` (publica los eventos de contrato)
   - `PORT=3001` (fijo, para que `CLIENTES_SERVICE_URL` sea predecible)
+- **cobranza**:
+  - `DATABASE_URL` (misma instancia, base lógica `cobranza_svc`)
+  - `JWT_SECRET` (el mismo que api)
+  - `INTERNO_TOKEN` (el mismo que api)
+  - `RABBITMQ_URL` (consume eventos de contrato de clientes-service)
+  - `CLIENTES_SERVICE_URL=http://clientes.railway.internal:3001` (para validaciones)
+  - `PORT=3005` (fijo, para que `COBRANZA_SERVICE_URL` sea predecible)
 - **notificaciones**:
   - `DATABASE_URL` (misma instancia, base lógica `notificaciones`)
   - `RABBITMQ_URL` (referencia al RabbitMQ)
   - `PORT` la inyecta Railway (no la configures)
+- **gateway** (M5 - punto de entrada único):
+  - `DATABASE_URL` (misma instancia, base lógica `gateway` - solo health check)
+  - `JWT_SECRET` (el mismo que api)
+  - `JWT_EXPIRES_IN=1h`
+  - `AUTH_SERVICE_URL=http://auth.railway.internal:3002`
+  - `CLIENTES_SERVICE_URL=http://clientes.railway.internal:3001`
+  - `COBRANZA_SERVICE_URL=http://cobranza.railway.internal:3005`
+  - `NOTIFICACIONES_SERVICE_URL=http://notificaciones.railway.internal:3003`
+  - `INTERNO_TOKEN` (el mismo que api)
+  - `PORT=3000` (fijo, para que `GATEWAY_URL` sea predecible)
 - **rabbitmq**:
   - `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` (usuario/clave para la URL AMQP)
 
@@ -124,21 +155,25 @@ Conecta `JuanAldairRamirezMendez/cobranza-isp` y despliega desde `main` (o `dev`
   - `api`: **Dockerfile** (`apps/monolito/Dockerfile`, contexto raíz) o **Railpack** (raíz del repo).
   - `auth`: **Dockerfile** (`apps/auth-service/Dockerfile`, contexto raíz).
   - `clientes`: **Dockerfile** (`apps/clientes-service/Dockerfile`, contexto raíz).
+  - `cobranza`: **Dockerfile** (`apps/cobranza-service/Dockerfile`, contexto raíz).
   - `notificaciones`: **Dockerfile** (`apps/notificaciones-service/Dockerfile`, contexto raíz).
+  - `gateway`: **Dockerfile** (`apps/gateway-service/Dockerfile`, contexto raíz).
 - Build Command / Start Command: los del `package.json` (no los sobreescribas en el dashboard).
 - Healthcheck Path: según la tabla
 - Región: US West; Réplicas: 1 (la generación de cobros y los consumidores no son multi-réplica)
 - Restart: On Failure
-- Dominio público: **Generate Domain** (solo en `api`; `auth`, `clientes` y `notificaciones` quedan internos)
+- Dominio público: **Generate Domain** (solo en `gateway`; `api`, `auth`, `clientes`, `cobranza` y `notificaciones` quedan internos)
 
 ### 5. Verificación
 ```bash
-curl https://<dominio-api>/health              # -> {"status":"ok"}
-curl -X POST https://<dominio-api>/auth/login \
+curl https://<dominio-gateway>/health              # -> {"status":"ok", "service":"gateway"}
+curl -X POST https://<dominio-gateway>/auth/login \
   -H 'content-type: application/json' \
-  -d '{"correo":"admin@ejemplo.pe","contrasena":"..."}'   # -> {"acceso":"<jwt>"}
-curl https://<dominio-api>/auth/perfil -H "Authorization: Bearer <jwt>"  # -> {id, rol, correo}
-# Generar cobro en la API y ver el recordatorio en la BD notificaciones
+  -d '{"correo":"admin@ejemplo.pe","contrasena":"..."}'   # -> {"access_token":"<jwt>"}
+curl https://<dominio-gateway>/auth/perfil -H "Authorization: Bearer <jwt>"  # -> {id, rol, correo}
+curl https://<dominio-gateway>/planes -H "Authorization: Bearer <jwt>"       # -> lista de planes
+curl https://<dominio-gateway>/cobros/resumen -H "Authorization: Bearer <jwt>" # -> resumen cobros
+# Generar cobro vía gateway y ver el recordatorio en la BD notificaciones
 ```
 
 ### Respaldos y restauración (RPO/RTO)

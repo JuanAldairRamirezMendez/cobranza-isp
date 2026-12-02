@@ -10,7 +10,7 @@ Nest 12 es ESM: los imports relativos terminan en `.js`; no existe `__dirname`;
 los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 
 ## Convenciones
-- Un solo servicio (monolito modular); tareas programadas con `@nestjs/schedule`.
+- Monorepo con seis servicios (monolito, auth-service, clientes-service, cobranza-service, notificaciones-service, gateway-service); tareas programadas con `@nestjs/schedule`.
 - Sin secretos en el repositorio: variables de entorno + `.env.example`.
 - Commits con Conventional Commits.
 - Ramas: `main` → `dev` → `feature/fix/bugs` (toda rama de trabajo sale de `dev`; `dev` se integra a `main`).
@@ -45,7 +45,13 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
   `/recordatorios` como **proxy temporal** reenviando `Authorization` y `INTERNO_TOKEN` a
   `cobranza-service` y `notificaciones-service`; espeja en su base local lo que se escribe
   (best effort, deuda transitoria M3→M4). `cobranza-service` consume eventos
-  `ContratoActivado/Actualizado/Suspendido` de `clientes-service` vía RabbitMQ. Pendiente: M5 Gateway.
+  `ContratoActivado/Actualizado/Suspendido` de `clientes-service` vía RabbitMQ.
+- Fase M5: `gateway-service` es el punto de entrada único (puerto 3000). Enruta a `auth-service`
+  (`/auth`, `/roles`), `clientes-service` (`/planes`, `/clientes`, `/contratos`),
+  `cobranza-service` (`/cobros`, `/pagos`, `/recordatorios`) y `notificaciones-service`
+  (`/notificaciones`). Reenvía cabeceras `Authorization` e `INTERNO_TOKEN`. No tiene lógica de
+  negocio ni base de datos propia (solo tabla `HealthCheck` para `/health`). El monolito deja de
+  ser proxy y se prepara para ser desactivado. El gateway usa JWT guard global stateless.
 - CI (GitHub Actions): lint, build, unit+e2e (Postgres service container) y `npm audit` que
   registra sin bloquear (pendiente remediar críticas/altas en M6). No se hace push/deploy sin aprobación.
 
@@ -69,4 +75,6 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
   eventos de contrato, copia verificada desde el monolito, proxy + espejo local, compose/CI/docs).
   Pendiente: M4 Cobranza.
 - [x] Fase M4: Cobranza (cobranza-service con base `cobranza_svc`, cobros/pagos/recordatorios,
-  eventos de contrato, proxy temporal en monolito, compose/CI/docs). Pendiente: M5 Gateway.
+  eventos de contrato, proxy temporal en monolito, compose/CI/docs).
+- [x] Fase M5: Gateway (gateway-service con base `gateway`, enrutamiento a todos los microservicios,
+  JWT stateless, proxy temporal del monolito eliminado, compose/CI/docs). Pendiente: M6 (remediación audit, observabilidad) y M7 (deploy Railway multi-servicio).
