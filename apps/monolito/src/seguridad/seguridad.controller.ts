@@ -4,7 +4,7 @@ import { Body, Controller, Get, HttpCode, Post, Put, Param, Req } from '@nestjs/
 import { Public } from '../auth/public.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { SeguridadService, type UsuarioAutenticado } from './seguridad.service.js';
-import type { RolUsuario } from '@prisma/client';
+import type { RolUsuario } from '../generated/prisma/client.js';
 
 type PeticionConUsuario = { user: UsuarioAutenticado };
 

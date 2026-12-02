@@ -30,27 +30,50 @@ npm run lint                                  # linter
 npm run build                                 # compilación
 ```
 
-## Despliegue en Railway (Slice 7)
-El servicio usa el `Dockerfile` (builder **Dockerfile**, no Railpack). El contenedor
-aplica migraciones (`prisma migrate deploy`) y luego arranca; la salud se expone en `/health`.
+## Despliegue en Railway (Slice 7 + M1)
+El sistema ahora son dos servicios (monolito API + notificaciones-service) más el broker
+RabbitMQ. Cada servicio usa su `Dockerfile` (builder **Dockerfile**, no Railpack) y aplica
+migraciones (`prisma migrate deploy`) antes de arrancar.
 
-1. Conecta el repo `JuanAldairRamirezMendez/cobranza-isp`, rama `main`.
-2. Añade un servicio **PostgreSQL** de Railway y, en el servicio de la API, crea la variable
-   `DATABASE_URL` por **referencia** al Postgres.
-3. Variables de la API (sin secretos en el repo):
-   - `DATABASE_URL` (referencia al Postgres)
-   - `JWT_SECRET` (≥32 caracteres; genera con `openssl rand -base64 32`)
-   - `JWT_EXPIRES_IN=1h`
-   - `PORT` la inyecta Railway (no la configures)
-4. Config del servicio:
-   - Builder: **Dockerfile**
-   - Healthcheck Path: `/health`
-   - Región: US West; Réplicas: 1 (una sola instancia: la generación de cobros no es multi-réplica)
-   - Restart: On Failure
-   - Dominio público: **Generate Domain**
-5. Primer administrador (opcional): define `ADMIN_CORREO`, `ADMIN_PASSWORD`, `ADMIN_NOMBRE`
-   y ejecuta `npm run seed:admin` contra la BD (local o remota).
-6. Verifica: `curl https://<tu-dominio>/health` → `{"status":"ok"}`.
+### 1. Conecta el repo y elige la rama
+Conecta `JuanAldairRamirezMendez/cobranza-isp` y despliega desde `main` (o `dev` para staging).
+
+### 2. Servicios en Railway
+| Servicio | Dockerfile | Healthcheck | Puerto |
+|---|---|---|---|
+| `api` (monolito) | `apps/monolito/Dockerfile` | `/health` | 3000 |
+| `notificaciones` | `apps/notificaciones-service/Dockerfile` | `/notificaciones` | 3000 |
+| `rabbitmq` | imagen `rabbitmq:3.13-management-alpine` | — | 5672 |
+| `postgres` | servicio PostgreSQL de Railway | — | 5432 |
+
+### 3. Variables de entorno (sin secretos en el repo)
+- **api**:
+  - `DATABASE_URL` (referencia al Postgres de Railway)
+  - `JWT_SECRET` (≥32 caracteres; genera con `openssl rand -base64 32`)
+  - `JWT_EXPIRES_IN=1h`
+  - `RABBITMQ_URL` (referencia al RabbitMQ, p.ej. `amqp://usuario:clave@host:5672`)
+  - `PORT` la inyecta Railway (no la configures)
+- **notificaciones**:
+  - `DATABASE_URL` (referencia al mismo Postgres, pero base lógica `notificaciones`:
+    Railway crea una BD por servicio; crea la BD `notificaciones` y apunta la URL a ella)
+  - `RABBITMQ_URL` (referencia al RabbitMQ)
+  - `PORT` la inyecta Railway (no la configures)
+- **rabbitmq**:
+  - `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` (usuario/clave para la URL AMQP)
+
+### 4. Config de cada servicio
+- Builder: **Dockerfile**
+- Healthcheck Path: según la tabla
+- Región: US West; Réplicas: 1 (la generación de cobros y los consumidores no son multi-réplica)
+- Restart: On Failure
+- Dominio público: **Generate Domain** (solo en `api`; `notificaciones` queda interno)
+
+### 5. Verificación
+```bash
+curl https://<dominio-api>/health              # -> {"status":"ok"}
+curl https://<dominio-api>/notificaciones      # solo si expones notificaciones
+# Generar cobro en la API y ver el recordatorio en la BD notificaciones (o GET /notificaciones si se expone)
+```
 
 ### Respaldos y restauración (RPO/RTO)
 Railway ofrece respaldos limitados frente a RDS. **Pendiente**: documentar y **probar una

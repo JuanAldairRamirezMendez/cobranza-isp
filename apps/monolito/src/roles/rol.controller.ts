@@ -2,7 +2,7 @@
 
 import { Controller, Get, Post, Body, Param } from '@nestjs/common';
 import { RolService } from './rol.service.js';
-import { RolUsuario } from '@prisma/client';
+import { RolUsuario } from '../generated/prisma/client.js';
 
 @Controller('roles')
 export class RolController {
