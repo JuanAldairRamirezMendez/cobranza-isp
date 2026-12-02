@@ -1,8 +1,8 @@
-/* Copyright NetAndes Telecom 2026 — Cobros */
+/* Copyright NetAndes Telecom 2026 — Cobros (proxy temporal a cobranza-service) */
 
-import { Controller, Get, Post, Query, Body, Param } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Query } from '@nestjs/common';
 import { Roles } from '../auth/roles.decorator.js';
-import { CobrosService, type CobroConContrato, type GenerarCobrosInput } from './cobros.service.js';
+import { CobrosService } from './cobros.service.js';
 
 @Controller('cobros')
 export class CobrosController {
@@ -10,8 +10,8 @@ export class CobrosController {
 
   @Roles('ADMIN')
   @Post('generar')
-  async generar(@Body() datos: GenerarCobrosInput) {
-    return this.servicio.generarMensual(datos);
+  async generar(@Body() datos: { periodo: string }, @Headers('authorization') autorizacion?: string) {
+    return this.servicio.generarMensual(datos, autorizacion);
   }
 
   @Get()
@@ -21,19 +21,23 @@ export class CobrosController {
     @Query('estado') estado?: string,
     @Query('periodo') periodo?: string,
     @Query('clienteId') clienteId?: string,
+    @Headers('authorization') autorizacion?: string,
   ) {
-    const p = Number(page ?? '0');
-    const ip = Number(itemsPorPagina ?? '20');
-    return this.servicio.listar(p, ip, { estado, periodo, clienteId: clienteId ? Number(clienteId) : undefined });
+    return this.servicio.listar(
+      Number(page ?? '0'),
+      Number(itemsPorPagina ?? '20'),
+      { estado, periodo, clienteId: clienteId ? Number(clienteId) : undefined },
+      autorizacion,
+    );
   }
 
   @Get('resumen')
-  async resumen() {
-    return this.servicio.contarPorEstado();
+  async resumen(@Headers('authorization') autorizacion?: string) {
+    return this.servicio.contarPorEstado(autorizacion);
   }
 
   @Get(':id')
-  async uno(@Param('id') idRuta: string) {
-    return this.servicio.uno(Number(idRuta));
+  async uno(@Param('id') idRuta: string, @Headers('authorization') autorizacion?: string) {
+    return this.servicio.uno(Number(idRuta), autorizacion);
   }
 }

@@ -1,16 +1,18 @@
-/* Copyright NetAndes Telecom 2026 — Eventos Module (Publisher) */
+/* Copyright NetAndes Telecom 2026 — Eventos Module (Publisher + Consumer) */
 
-import { Module, Global } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 import { ClientProxyFactory, Transport } from '@nestjs/microservices';
 import { EventosService } from './eventos.service.js';
+import { ContratosEventosController } from './contratos-eventos.controller.js';
 
 @Global()
 @Module({
+  controllers: [ContratosEventosController],
   providers: [
     {
       provide: 'EVENTOS_CLIENT',
-      useFactory: () => {
-        return ClientProxyFactory.create({
+      useFactory: () =>
+        ClientProxyFactory.create({
           transport: Transport.RMQ,
           options: {
             urls: [process.env.RABBITMQ_URL ?? 'amqp://guest:guest@localhost:5672'],
@@ -18,8 +20,7 @@ import { EventosService } from './eventos.service.js';
             exchangeType: 'topic',
             wildcards: true,
           },
-        });
-      },
+        }),
     },
     EventosService,
   ],

@@ -52,16 +52,18 @@ jobs:
           npx prisma generate --schema apps/notificaciones-service/prisma/schema.prisma
           npx prisma generate --schema apps/auth-service/prisma/schema.prisma
           npx prisma generate --schema apps/clientes-service/prisma/schema.prisma
+          npx prisma generate --schema apps/cobranza-service/prisma/schema.prisma
 
-      - name: Build (eventos + monolito + notificaciones + auth + clientes)
+      - name: Build (eventos + monolito + notificaciones + auth + clientes + cobranza)
         run: npm run build:all
 
-      - name: Prisma validate (monolito, notificaciones, auth y clientes)
+      - name: Prisma validate (todos los servicios)
         run: |
           npx prisma validate --schema apps/monolito/prisma/schema.prisma
           npx prisma validate --schema apps/notificaciones-service/prisma/schema.prisma
           npx prisma validate --schema apps/auth-service/prisma/schema.prisma
           npx prisma validate --schema apps/clientes-service/prisma/schema.prisma
+          npx prisma validate --schema apps/cobranza-service/prisma/schema.prisma
 
       - name: Pruebas unitarias
         run: |
@@ -69,6 +71,7 @@ jobs:
           npm run test:notificaciones
           npm run test:auth
           npm run test:clientes
+          npm run test:cobranza
 
       - name: Aplicar migraciones (monolito) para e2e
         # Desde el workspace: carga apps/monolito/prisma.config.ts (con datasource.url).
@@ -79,7 +82,7 @@ jobs:
       - name: Pruebas e2e (monolito contra Postgres service container)
         run: npm run test:e2e
 
-      - name: Crear bases lógicas de auth y clientes (e2e)
+      - name: Crear bases lógicas de auth, clientes y cobranza (e2e)
         # Se usa el cliente `pg` del monorepo en vez de psql para no depender de
         # que la imagen del runner traiga el cliente de PostgreSQL.
         run: |
@@ -89,6 +92,7 @@ jobs:
             await cliente.connect();
             await cliente.query('CREATE DATABASE auth');
             await cliente.query('CREATE DATABASE clientes');
+            await cliente.query('CREATE DATABASE cobranza_svc');
             await cliente.end();
           "
 
@@ -114,7 +118,18 @@ jobs:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/clientes
         run: npm run test:e2e:clientes
 
-      - name: Lint (monolito, notificaciones, auth y clientes)
+      - name: Aplicar migraciones de cobranza para e2e
+        working-directory: apps/cobranza-service
+        env:
+          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/cobranza_svc
+        run: npx prisma migrate deploy
+
+      - name: Pruebas e2e (cobranza-service)
+        env:
+          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/cobranza_svc
+        run: npm run test:e2e:cobranza
+
+      - name: Lint (los cinco servicios)
         run: npm run lint:all
 
       - name: Audit de dependencias (registro, sin bloquear)

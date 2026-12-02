@@ -11,7 +11,7 @@
     "build:notificaciones": "npm run build -w apps/notificaciones-service",
     "build:auth": "npm run build -w apps/auth-service",
     "build:clientes": "npm run build -w @cobranza/eventos && npm run build -w apps/clientes-service",
-    "build:all": "npm run build && npm run build:notificaciones && npm run build:auth && npm run build:clientes",
+    "build:all": "npm run build && npm run build:notificaciones && npm run build:auth && npm run build:clientes && npm run build:cobranza",
     "start": "npm run prisma:migrate -w apps/monolito && npm run start:prod -w apps/monolito",
     "start:dev": "npm run start:dev -w apps/monolito",
     "start:dev:auth": "npm run start:dev -w apps/auth-service",
@@ -23,9 +23,13 @@
     "test:e2e": "npm run test:e2e -w apps/monolito",
     "test:e2e:auth": "npm run test:e2e -w apps/auth-service",
     "test:e2e:clientes": "npm run test:e2e -w apps/clientes-service",
-    "lint:all": "npm run lint -w apps/monolito && npm run lint -w apps/notificaciones-service && npm run lint -w apps/auth-service && npm run lint -w apps/clientes-service",
+    "lint:all": "npm run lint -w apps/monolito && npm run lint -w apps/notificaciones-service && npm run lint -w apps/auth-service && npm run lint -w apps/clientes-service && npm run lint -w apps/cobranza-service",
     "prisma:generate": "npm run prisma:generate -w apps/monolito",
-    "prisma:migrate": "npm run prisma:migrate -w apps/monolito"
+    "prisma:migrate": "npm run prisma:migrate -w apps/monolito",
+    "build:cobranza": "npm run build -w @cobranza/eventos && npm run build -w apps/cobranza-service",
+    "start:dev:cobranza": "npm run start:dev -w apps/cobranza-service",
+    "test:cobranza": "npm run test -w apps/cobranza-service",
+    "test:e2e:cobranza": "npm run test:e2e -w apps/cobranza-service"
   },
   "devDependencies": {
     "typescript": "^5.7.2"

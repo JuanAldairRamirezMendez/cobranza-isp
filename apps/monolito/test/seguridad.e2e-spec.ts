@@ -63,6 +63,14 @@ async function iniciarAuthStub(): Promise<AuthStub> {
       return;
     }
 
+    // cobranza-service también se simula: basta con un 201 para comprobar que
+    // el guard de rol del monolito deja pasar al administrador.
+    if (req.method === 'POST' && req.url === '/cobros/generar') {
+      res.statusCode = 201;
+      res.end(JSON.stringify({ generados: 0, omitidos: 0, errores: [], cobros: [] }));
+      return;
+    }
+
     const cambioRol = /^\/auth\/usuario\/(\d+)\/rol$/.exec(req.url ?? '');
     if (req.method === 'PUT' && cambioRol) {
       res.statusCode = 200;
@@ -94,6 +102,7 @@ describe('Seguridad (e2e)', () => {
     // deben existir antes de crear el módulo.
     process.env.AUTH_SERVICE_URL = stub.url;
     process.env.CLIENTES_SERVICE_URL = stub.url;
+    process.env.COBRANZA_SERVICE_URL = stub.url;
 
     const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleFixture.createNestApplication();
