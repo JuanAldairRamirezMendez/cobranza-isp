@@ -203,3 +203,33 @@ Verificación: run inicial (46739557276) FALLÓ en el paso de migraciones por `p
 Estado: DONE (CI verde en `feature/m1-ci-railway`).
 Hallazgo: warning de deprecación Node 20 en actions/checkout@v4, setup-node@v4, upload-artifact@v4 (el runner fuerza Node 24; no rompe). Opcional: subir a @v5 en M6.
 Notas: No se desplegó a Railway (M7 sigue pendiente de aprobación). Las ramas `dev` y `feature/m1-ci-railway` existen en origin con upstream.
+
+## [BUILD] M1-FIX-RAILWAY — 2026-12-02 — Build autosuficiente (prisma generate) y Dockerfiles del monorepo
+Tipo: FIX
+Referencias del plan: PLAN-REV2.md §5 (M6 CI), §6 (M7 despliegue)
+Referencias de auditoría: deploy fallido de Railway (commit 79fe575, merge dev→main)
+Alcance: Corregir el build de Railway, que falló con 73 errores de TypeScript porque el cliente Prisma no existía en el clon (`src/generated` está en `.gitignore` y el `build` no lo generaba). Dejar el build autosuficiente en Railpack, Docker y CI, alinear el arranque de producción y reparar el Dockerfile del monolito (quedó con rutas del repo pre-monorepo tras M0).
+Causa raíz: `apps/monolito/package.json` compilaba con `nest build` sin ejecutar `prisma generate`; CI/local funcionaban solo porque lo ejecutaban aparte. Además Railway usa Railpack (no el Dockerfile) y tomó Node 26 (LTS) mientras CI/Docker usan 22.
+Cambios:
+- `apps/monolito/package.json`: nuevos scripts `prisma:generate` y `prisma:migrate` (el script raíz los invocaba y no existían); `build` = `prisma generate && nest build && copy-generated`; `start:prod` = `node dist/main.js`.
+- `apps/notificaciones-service/package.json`: mismo patrón (`prisma generate` dentro del build, `start:prod` con `.js`).
+- `apps/notificaciones-service/prisma.config.ts`: se quitó el `throw` cuando falta `DATABASE_URL` en producción. `generate`/`validate` no conectan y el build de imagen corría con `NODE_ENV=production` sin URL. `migrate deploy` sin URL falla igual al conectar (localhost), de forma explícita.
+- `package.json` raíz: `start` = `prisma migrate deploy` (workspace monolito) + `start:prod`; ya no recompila con `nest start` en producción.
+- `.nvmrc` = `22`: fija Node en Railpack (prioridad 3-4) y lo alinea con CI y los Dockerfiles (`node:22-alpine`).
+- `apps/monolito/Dockerfile`: reescrito para el layout del monorepo (reutiliza el patrón del de notificaciones): copia los `package.json` de los workspaces para `npm ci`, construye eventos + monolito (con `prisma generate`), y en runtime copia `apps/monolito/dist`, `prisma`, `prisma.config.ts` y `packages/eventos/dist`. `CMD` aplica `migrate deploy` con la ruta absoluta del CLI y arranca `dist/main.js`.
+- `apps/notificaciones-service/Dockerfile`: el build usa el script del workspace (que ya genera Prisma) en vez de un `prisma generate --schema` desde la raíz.
+- `docker-compose.yml`: contexto de build en la raíz (`context: .` + `dockerfile: apps/...`) para ambos servicios, porque los Dockerfiles copian desde la raíz del monorepo.
+- `.dockerignore` raíz (nuevo): excluye `node_modules`, `dist`, `coverage`, `.git`, `.env*`, `src/generated`.
+- README: builders soportados (Railpack en la raíz vs Dockerfile por servicio con contexto raíz) y arranque de producción.
+Comandos:
+- rm -rf apps/*/src/generated apps/*/dist; NODE_ENV=production npm run build:all  (simula Railpack)
+- npm run test; npm run test:notificaciones; npm run lint:all
+- docker build -t cobranza-api:fix -f apps/monolito/Dockerfile .
+- docker build -t cobranza-notificaciones:fix -f apps/notificaciones-service/Dockerfile .
+- docker run api (Postgres 16 temporal) + curl /health
+- DATABASE_URL=<postgres temporal> npm run test:e2e
+Verificación: build:all con NODE_ENV=production PASS (genera ambos clientes y `dist/generated`); unit monolito 2/2 PASS; unit notificaciones 4/4 PASS; lint:all PASS (exit 0, 0 errores); docker build api PASS; docker build notificaciones PASS; contenedor api PASS (migración aplicada, `Nest application successfully started`, `GET /health` 200, sin RabbitMQ la conexión falla con warning y la app sigue); contenedor notificaciones: aplica `20261201145604_init` y arranca (el broker de prueba no levantó por un `eacces` del contenedor RabbitMQ en el host, ajeno al servicio); e2e monolito PASS (6 archivos / 29 tests).
+Estado: DONE (pendiente push, PR a dev y merge dev→main para redesplegar en Railway).
+Reversión: git revert del commit; restaurar `build` sin `prisma:generate` y el Dockerfile anterior (requiere ejecutar `prisma generate` manualmente antes de compilar).
+Notas: `.nvmrc` hace que Railpack use Node 22 y evite el npm 12 del runner LTS (que bloquea install-scripts). Si algún día se activa `RAILPACK_PRUNE_DEPS`, `npm start` fallaría en `migrate deploy` por la ausencia del CLI `prisma` (devDependency); en ese caso mover `prisma` a dependencies o ejecutar las migraciones en un pre-deploy.
+
