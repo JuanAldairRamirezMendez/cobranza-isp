@@ -5,7 +5,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { hashearContrasena } from '../src/seguridad/password.util.js';
+import { crearTokenPrueba } from './helpers/auth.js';
 
 describe('Pagos (e2e)', () => {
   let app: INestApplication;
@@ -28,19 +28,7 @@ describe('Pagos (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
 
-    const admin = await prisma.usuario.create({
-      data: {
-        nombre: 'Admin',
-        correo: `admin-pagos-${Date.now()}@test.pe`,
-        hashContrasena: hashearContrasena('clave-admin'),
-        rol: 'ADMIN',
-      },
-    });
-    const login = await request(servidor())
-      .post('/auth/login')
-      .send({ correo: admin.correo, contrasena: 'clave-admin' })
-      .expect(200);
-    token = login.body.acceso;
+    token = crearTokenPrueba('ADMIN');
   });
 
   beforeEach(async () => {

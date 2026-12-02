@@ -8,6 +8,8 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en el archivo .env}
     volumes:
       - dbdata:/var/lib/postgresql/data
+      # Crea las bases lógicas auth y notificaciones al inicializar el volumen.
+      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/01-init-dbs.sql:ro
     ports:
       # Solo accesible desde tu propia máquina, no desde la red
       - "127.0.0.1:${DB_HOST_PORT:-5433}:5432"
@@ -31,6 +33,24 @@ services:
       timeout: 5s
       retries: 10
 
+  auth:
+    build:
+      context: .
+      dockerfile: apps/auth-service/Dockerfile
+    environment:
+      PORT: 3002
+      DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_AUTH:-auth}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      ADMIN_NOMBRE: ${ADMIN_NOMBRE:-Administrador}
+      ADMIN_CORREO: ${ADMIN_CORREO:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    ports:
+      - "${AUTH_PORT:-3004}:3002"
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build:
       context: .
@@ -39,6 +59,9 @@ services:
       PORT: 3000
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME:-cobranza}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      AUTH_SERVICE_URL: http://auth:3002
     ports:
       - "${API_PORT:-3002}:3000"
     depends_on:
@@ -46,6 +69,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      auth:
+        condition: service_started
 
   notificaciones:
     build:

@@ -4,15 +4,19 @@ import { Injectable } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy, ExtractJwt } from 'passport-jwt';
 import { ConfigService } from '../config/config.service.js';
-import { PrismaService } from '../prisma/prisma.service.js';
 import type { RolUsuario } from '../generated/prisma/client.js';
 
+/** Roles aceptados en el token. El auth-service es quien los emite (M2). */
+const ROLES_VALIDOS: readonly RolUsuario[] = ['ADMIN', 'COBRANZA', 'GERENCIA', 'AUDITOR'];
+
+/**
+ * Validación stateless: el monolito ya no es dueño de los usuarios (viven en
+ * auth-service), así que confía en la firma del token y en sus claims.
+ * Contrapartida: desactivar un usuario surte efecto cuando expira su token (1 h).
+ */
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(
-    private readonly prisma: PrismaService,
-    config: ConfigService,
-  ) {
+  constructor(config: ConfigService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -20,11 +24,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: { sub: number }): Promise<{ id: number; rol: RolUsuario; correo: string } | null> {
-    const usuario = await this.prisma.usuario.findUnique({ where: { id: payload.sub } });
-    if (!usuario || !usuario.activo) {
+  validate(payload: { sub?: number; rol?: RolUsuario; correo?: string }): {
+    id: number;
+    rol: RolUsuario;
+    correo: string;
+  } | null {
+    if (!payload?.sub || !payload.rol || !ROLES_VALIDOS.includes(payload.rol)) {
       return null;
     }
-    return { id: usuario.id, rol: usuario.rol, correo: usuario.correo };
+    return { id: payload.sub, rol: payload.rol, correo: payload.correo ?? '' };
   }
 }

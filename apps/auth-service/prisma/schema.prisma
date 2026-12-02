@@ -1,0 +1,31 @@
+// Esquema del auth-service: única fuente de verdad de usuarios y roles.
+// La base es lógica (`auth`) y pertenece solo a este servicio.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RolUsuario {
+  ADMIN
+  COBRANZA
+  GERENCIA
+  AUDITOR
+}
+
+model Usuario {
+  id             Int         @id @default(autoincrement())
+  nombre         String      @db.VarChar(150)
+  correo         String      @unique @db.VarChar(150)
+  hashContrasena String      @db.VarChar(255)
+  rol            RolUsuario
+  activo         Boolean     @default(true)
+  creadoEn       DateTime    @default(now())
+  actualizadoEn  DateTime    @updatedAt
+
+  @@index([rol])
+}

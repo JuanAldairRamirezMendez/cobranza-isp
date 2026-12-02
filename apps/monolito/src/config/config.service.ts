@@ -18,6 +18,9 @@ export class ConfigService {
     }
     this.config['JWT_SECRET'] = secreto;
     this.config['JWT_EXPIRES_IN'] = process.env.JWT_EXPIRES_IN || '1h';
+    // URL interna del auth-service. El monolito solo la usa como proxy temporal
+    // de /auth y /roles hasta que el gateway (M5) enrute esas rutas.
+    this.config['AUTH_SERVICE_URL'] = process.env.AUTH_SERVICE_URL || 'http://127.0.0.1:3002';
   }
 
   obtener(key: string): string {

@@ -50,19 +50,22 @@ jobs:
         run: |
           npx prisma generate --schema apps/monolito/prisma/schema.prisma
           npx prisma generate --schema apps/notificaciones-service/prisma/schema.prisma
+          npx prisma generate --schema apps/auth-service/prisma/schema.prisma
 
-      - name: Build (eventos + monolito + notificaciones)
+      - name: Build (eventos + monolito + notificaciones + auth)
         run: npm run build:all
 
-      - name: Prisma validate (monolito y notificaciones)
+      - name: Prisma validate (monolito, notificaciones y auth)
         run: |
           npx prisma validate --schema apps/monolito/prisma/schema.prisma
           npx prisma validate --schema apps/notificaciones-service/prisma/schema.prisma
+          npx prisma validate --schema apps/auth-service/prisma/schema.prisma
 
       - name: Pruebas unitarias
         run: |
           npm run test
           npm run test:notificaciones
+          npm run test:auth
 
       - name: Aplicar migraciones (monolito) para e2e
         # Desde el workspace: carga apps/monolito/prisma.config.ts (con datasource.url).
@@ -72,6 +75,29 @@ jobs:
 
       - name: Pruebas e2e (monolito contra Postgres service container)
         run: npm run test:e2e
+
+      - name: Crear base lógica de auth (e2e)
+        # Se usa el cliente `pg` del monorepo en vez de psql para no depender de
+        # que la imagen del runner traiga el cliente de PostgreSQL.
+        run: |
+          node --input-type=module -e "
+            import pg from 'pg';
+            const cliente = new pg.Client({ connectionString: 'postgresql://app:cobranza123456789@localhost:5432/postgres' });
+            await cliente.connect();
+            await cliente.query('CREATE DATABASE auth');
+            await cliente.end();
+          "
+
+      - name: Aplicar migraciones de auth para e2e
+        working-directory: apps/auth-service
+        env:
+          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/auth
+        run: npx prisma migrate deploy
+
+      - name: Pruebas e2e (auth-service)
+        env:
+          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/auth
+        run: npm run test:e2e:auth
 
       - name: Lint (monolito y notificaciones)
         run: npm run lint:all
