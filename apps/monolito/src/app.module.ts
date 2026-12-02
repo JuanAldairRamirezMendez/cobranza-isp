@@ -10,6 +10,7 @@ import { ContratosModule } from './contratos/contratos.module.js';
 import { CobrosModule } from './cobros/cobros.module.js';
 import { PagosModule } from './pagos/pagos.module.js';
 import { SeguridadModule } from './seguridad/seguridad.module.js';
+import { RolModule } from './roles/roles.module.js';
 import { RecordatoriosModule } from './recordatorios/recordatorios.module.js';
 import { EventosModule } from './eventos/eventos.module.js';
 
@@ -25,6 +26,7 @@ import { EventosModule } from './eventos/eventos.module.js';
     CobrosModule,
     PagosModule,
     SeguridadModule,
+    RolModule,
     RecordatoriosModule,
     EventosModule,
   ],

@@ -1,27 +1,17 @@
-/* Copyright NetAndes Telecom 2026 — Rol Service */
+/* Copyright NetAndes Telecom 2026 — Roles Service (proxy temporal a auth-service) */
 
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service.js';
-import { RolUsuario } from '../generated/prisma/client.js';
+import { SeguridadService } from '../seguridad/seguridad.service.js';
 
 @Injectable()
 export class RolService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly auth: SeguridadService) {}
 
-  async findByName(nombre: RolUsuario) {
-    return this.prisma.usuario.findFirst({
-      where: { rol: nombre },
-    });
+  async findAll(autorizacion?: string) {
+    return this.auth.listarRoles(autorizacion);
   }
 
-  async findAll() {
-    // Return distinct roles from usuarios
-    const usuarios = await this.prisma.usuario.findMany({
-      select: { rol: true },
-    });
-
-    // Get unique roles
-    const rolesUnicos = [...new Set(usuarios.map((u: { rol: string }) => u.rol))];
-    return rolesUnicos;
+  async findByName(nombre: unknown, autorizacion?: string) {
+    return this.auth.crearRol(nombre, autorizacion);
   }
 }

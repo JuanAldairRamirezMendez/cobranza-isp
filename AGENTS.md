@@ -28,6 +28,11 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - El build de cada workspace ejecuta `prisma generate` antes de `nest build` (Railpack, Docker y
   CI no necesitan pasos extra). `npm start` en la raíz aplica migraciones y arranca `dist/main.js`.
   Node fijado en `.nvmrc` (22) para que Railpack use la misma versión que CI/Docker.
+- Fase M2: `auth-service` es la fuente de verdad de usuarios y roles (base lógica `auth`). El
+  monolito valida el JWT de forma **stateless** (confía en la firma y claims; desactivar un usuario
+  tarda hasta el TTL de 1 h) y hace de **proxy temporal** de `/auth` y `/roles` hasta que el
+  gateway (M5) enrute esas rutas. La tabla `Usuario` del monolito se conserva como copia legacy
+  para las claves foráneas de `Pago`/`Auditoria` hasta el corte final.
 - CI (GitHub Actions): lint, build, unit+e2e (Postgres service container) y `npm audit` que
   registra sin bloquear (pendiente remediar críticas/altas en M6). No se hace push/deploy sin aprobación.
 
@@ -45,3 +50,5 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - [x] Fase M1: Broker + notificaciones (RabbitMQ, @cobranza/eventos, notificaciones-service con
   DLQ, eventos del monolito) + CI (GitHub Actions, verde en feature/m1-ci-railway) + config Railway.
   Ramas `dev` y `feature/m1-ci-railway` en origin. Pendiente: deploy real (M7) y merge dev→main.
+- [x] Fase M2: Auth (auth-service con base `auth`, login/perfil/roles, validación JWT stateless
+  en el monolito, proxy temporal `/auth` y `/roles`, compose/CI/docs). Pendiente: M3 Clientes.

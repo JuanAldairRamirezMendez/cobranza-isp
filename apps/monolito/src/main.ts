@@ -1,38 +1,18 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
-import { PrismaService } from './prisma/prisma.service.js';
-import { hashearContrasena } from './seguridad/password.util.js';
 
 /**
- * Crea el primer administrador a partir de variables de entorno (ADMIN_CORREO,
- * ADMIN_PASSWORD, ADMIN_NOMBRE). Es idempotente: solo actúa si no hay ningún ADMIN.
+ * Punto de entrada del monolito modular.
+ *
+ * Desde M2 los usuarios y el login viven en auth-service; la siembra del primer
+ * administrador (ADMIN_*) se movió allí. El monolito conserva la tabla Usuario
+ * como copia legacy para las claves foráneas de Pago/Auditoria hasta el corte final.
  */
-async function sembrarAdmin(prisma: PrismaService): Promise<void> {
-  const correo = process.env.ADMIN_CORREO;
-  const contrasena = process.env.ADMIN_PASSWORD;
-  if (!correo || !contrasena) {
-    return;
-  }
-  const existente = await prisma.usuario.findFirst({ where: { rol: 'ADMIN' } });
-  if (existente) {
-    return;
-  }
-  await prisma.usuario.create({
-    data: {
-      nombre: process.env.ADMIN_NOMBRE ?? 'Administrador',
-      correo,
-      hashContrasena: hashearContrasena(contrasena),
-      rol: 'ADMIN',
-    },
-  });
-  console.log('Administrador inicial creado desde variables de entorno.');
-}
-
 async function iniciar() {
   const app = await NestFactory.create(AppModule);
   // Permite cerrar limpio cuando Docker/Railway envían SIGTERM
   app.enableShutdownHooks();
-  await sembrarAdmin(app.get(PrismaService));
   await app.listen(process.env.PORT ?? 3000);
 }
+
 await iniciar();

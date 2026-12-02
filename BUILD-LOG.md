@@ -233,3 +233,36 @@ Estado: DONE (pendiente push, PR a dev y merge dev→main para redesplegar en Ra
 Reversión: git revert del commit; restaurar `build` sin `prisma:generate` y el Dockerfile anterior (requiere ejecutar `prisma generate` manualmente antes de compilar).
 Notas: `.nvmrc` hace que Railpack use Node 22 y evite el npm 12 del runner LTS (que bloquea install-scripts). Si algún día se activa `RAILPACK_PRUNE_DEPS`, `npm start` fallaría en `migrate deploy` por la ausencia del CLI `prisma` (devDependency); en ese caso mover `prisma` a dependencies o ejecutar las migraciones en un pre-deploy.
 
+## [BUILD] M2 — 2026-12-02 — Auth (auth-service + JWT stateless + proxy temporal)
+Tipo: FEATURE
+Referencias del plan: PLAN-REV2.md §2 (arquitectura objetivo), §4 (seguridad entre servicios), §5 (fase M2)
+Alcance: Extraer usuarios, roles y login a `apps/auth-service` con base lógica propia (`auth`). El monolito deja de ser dueño de los usuarios, valida el JWT de forma stateless y mantiene `/auth` y `/roles` como proxy HTTP temporal hasta que el gateway (M5) enrute esas rutas. Sin cambios en el contrato público: el cliente sigue llamando `POST /auth/login` en la API.
+Decisiones:
+- `auth-service` es la fuente de verdad (tabla `Usuario` en la base `auth`); el monolito conserva su tabla `Usuario` como **copia legacy** porque `Pago.usuarioId` y `Auditoria.usuarioId` tienen FK. Se elimina en el corte final (M7).
+- Validación JWT stateless en el monolito: confía en la firma y en los claims `sub`/`rol`/`correo`. Contrapartida documentada: desactivar un usuario tarda hasta el TTL del token (1 h).
+- `auth-service` sí valida contra su base en cada request (es el dueño) y aplica los mismos guards globales (`JwtAuthGuard` + `RolGuard`).
+- Proxy temporal: el monolito reenvía `Authorization` y propaga el status del servicio (401/403/400/404). Si auth no responde en 5 s → 503. Se elimina en M5.
+- `PUT /auth/usuario/:id/rol` deja de ser un no-op: ahora persiste el rol en `auth` (cambio de comportamiento, documentado). Los tokens ya emitidos conservan el rol anterior hasta expirar.
+- `POST /roles` ya no devuelve el hash de la contraseña: selecciona solo campos públicos.
+Cambios:
+- Nuevo `apps/auth-service`: `package.json`, `tsconfig*`, `nest-cli.json`, `vitest.config*.ts`, `prisma/schema.prisma` + migración `20261202045002_init`, `prisma.config.ts` (usa `DB_NAME_AUTH` como fallback local), `Dockerfile`, `src/{main,app.module}`, `config`, `prisma`, `auth` (controlador, servicio, JWT, guards, decoradores, scrypt, util de roles), `roles`, `salud`, unitarias y e2e.
+- Monolito: `jwt.strategy.ts` stateless; `seguridad.service.ts` pasa a cliente HTTP (login, cambio de rol, roles); `seguridad.controller.ts` y `rol.controller.ts` reenvían el token; `seguridad.module.ts` sin `PrismaModule`/`JwtModule`/`RolModule`; `RolModule` se registra en `AppModule`; `main.ts` ya no siembra al admin (vive en auth); se elimina `password.util.ts` del monolito.
+- e2e del monolito: helper `test/helpers/auth.ts` firma tokens de prueba; cobros/pagos/recordatorios dejan de depender de `/auth/login`; `seguridad.e2e-spec.ts` usa un stub HTTP de auth-service para verificar el proxy (200/401/reenvío de token) y firma tokens para 401/403.
+- Infra: `docker-compose.yml` con servicio `auth` (host 3004 → 3002), `AUTH_SERVICE_URL=http://auth:3002` en api, `JWT_SECRET` en api (faltaba: el contenedor no arrancaba), y `docker/init-db.sql` que crea `auth` y `notificaciones` con el volumen vacío.
+- Dockerfiles de monolito y notificaciones copian `apps/auth-service/package.json` (npm ci exige todos los workspaces del lock); Dockerfile nuevo de auth.
+- CI: `prisma generate`/`validate` y build de auth, unitarias de auth, creación de la base `auth`, migraciones y e2e de auth.
+- Raíz: scripts `build:auth`, `test:auth`, `test:e2e:auth`, `start:dev:auth`; `build:all` y `lint:all` incluyen auth. `.env.example` y README/AGENTS actualizados.
+Comandos:
+- npm install --legacy-peer-deps   (registra el workspace auth-service y actualiza el lock)
+- DATABASE_URL=postgresql://app:test@127.0.0.1:5435/auth npx prisma migrate dev --name init   (genera la migración en una BD temporal)
+- NODE_ENV=production npm run build:all
+- npm run test; npm run test:notificaciones; npm run test:auth; npm run lint:all
+- DATABASE_URL=<postgres temporal>/cobranza_e2e npm run test:e2e
+- DATABASE_URL=<postgres temporal>/auth npm run test:e2e:auth
+- docker build -f apps/auth-service/Dockerfile .; docker build -f apps/monolito/Dockerfile .; docker build -f apps/notificaciones-service/Dockerfile .
+- Humo con contenedores: auth sobre `auth_smoke` + monolito sobre `cobranza_smoke`, curl a /health, /auth/login, /auth/perfil, /clientes, /roles y PUT de rol.
+Verificación: build con `NODE_ENV=production` PASS (3 clientes Prisma y `dist/generated`); unit monolito 2/2, notificaciones 4/4, auth 7/7; lint:all exit 0; e2e monolito 31/31 (6 archivos), e2e auth 12/12; docker build de los 3 servicios PASS; humo PASS: auth aplica `20261202045002_init` y siembra el admin, `/health` 200, login vía proxy 200 (token de 192 caracteres), `/auth/perfil` devuelve `{id, rol, correo}`, `/clientes` con token 200, clave incorrecta 401, `/roles` → `["ADMIN"]`, PUT de rol con ADMIN 200 y re-login con `rol: GERENCIA` (persistió), PUT con token COBRANZA 403; sin RabbitMQ el monolito solo emite warning.
+Estado: DONE en local (verificado; pendiente commit, push y PR a dev; deploy real en M7).
+Reversión: `git revert` del commit de M2; restaurar el seed en `main.ts` del monolito, el login local y los guards originales; eliminar el servicio `auth` del compose y las variables `AUTH_SERVICE_URL`/`DB_NAME_AUTH`; la base `auth` puede descartarse sin afectar `cobranza`.
+Notas: La copia legacy de `Usuario` en el monolito mantiene las FK de `Pago`/`Auditoria`; si en el futuro se crean usuarios solo en auth, un `usuarioId` nuevo en un pago fallará la FK hasta que se elimine la restricción (M4/M7). `auth-service` aún no expone alta de usuarios (solo login, perfil, cambio de rol y consulta de roles). El proxy y la validación stateless son deliberadamente temporales: el gateway de M5 asumirá el enrutamiento y la validación centralizada.
+

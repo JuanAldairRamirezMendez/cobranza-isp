@@ -1,20 +1,19 @@
-/* Copyright NetAndes Telecom 2026 — Rol Controller */
+/* Copyright NetAndes Telecom 2026 — Roles Controller (proxy temporal a auth-service) */
 
-import { Controller, Get, Post, Body, Param } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
 import { RolService } from './rol.service.js';
-import { RolUsuario } from '../generated/prisma/client.js';
 
 @Controller('roles')
 export class RolController {
   constructor(private readonly servicio: RolService) {}
 
   @Get()
-  async listar() {
-    return this.servicio.findAll();
+  async listar(@Headers('authorization') autorizacion?: string) {
+    return this.servicio.findAll(autorizacion);
   }
 
   @Post()
-  async crear(@Body() datos: { nombre: RolUsuario }) {
-    return this.servicio.findByName(datos.nombre);
+  async crear(@Body() datos: { nombre: unknown }, @Headers('authorization') autorizacion?: string) {
+    return this.servicio.findByName(datos?.nombre, autorizacion);
   }
 }
