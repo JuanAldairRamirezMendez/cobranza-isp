@@ -1,6 +1,6 @@
-/* Copyright NetAndes Telecom 2026 — Recordatorios Controller */
+/* Copyright NetAndes Telecom 2026 — Recordatorios (proxy temporal) */
 
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
 import { Roles } from '../auth/roles.decorator.js';
 import { RecordatoriosService } from './recordatorios.service.js';
 
@@ -10,9 +10,11 @@ export class RecordatoriosController {
 
   @Roles('ADMIN', 'COBRANZA')
   @Post('generar')
-  async generar(@Body() cuerpo: { fecha?: string }) {
-    const fecha = cuerpo.fecha ? new Date(cuerpo.fecha) : new Date();
-    return this.servicio.generarParaFecha(fecha);
+  async generar(
+    @Body() cuerpo: { fecha?: string },
+    @Headers('authorization') autorizacion?: string,
+  ) {
+    return this.servicio.generar(cuerpo?.fecha, autorizacion);
   }
 
   @Get()

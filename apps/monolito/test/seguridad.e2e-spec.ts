@@ -55,6 +55,22 @@ async function iniciarAuthStub(): Promise<AuthStub> {
       return;
     }
 
+    // clientes-service también se simula aquí: el e2e de seguridad solo
+    // comprueba que una ruta de negocio protegida responde con token válido.
+    if (req.method === 'GET' && req.url?.startsWith('/clientes')) {
+      res.statusCode = 200;
+      res.end(JSON.stringify({ pagina: 1, totalItems: 0, itemsPorPagina: 0, items: [] }));
+      return;
+    }
+
+    // cobranza-service también se simula: basta con un 201 para comprobar que
+    // el guard de rol del monolito deja pasar al administrador.
+    if (req.method === 'POST' && req.url === '/cobros/generar') {
+      res.statusCode = 201;
+      res.end(JSON.stringify({ generados: 0, omitidos: 0, errores: [], cobros: [] }));
+      return;
+    }
+
     const cambioRol = /^\/auth\/usuario\/(\d+)\/rol$/.exec(req.url ?? '');
     if (req.method === 'PUT' && cambioRol) {
       res.statusCode = 200;
@@ -82,8 +98,11 @@ describe('Seguridad (e2e)', () => {
 
   beforeAll(async () => {
     stub = await iniciarAuthStub();
-    // ConfigService lee AUTH_SERVICE_URL al construirse: debe existir antes del módulo.
+    // ConfigService lee AUTH_SERVICE_URL y CLIENTES_SERVICE_URL al construirse:
+    // deben existir antes de crear el módulo.
     process.env.AUTH_SERVICE_URL = stub.url;
+    process.env.CLIENTES_SERVICE_URL = stub.url;
+    process.env.COBRANZA_SERVICE_URL = stub.url;
 
     const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleFixture.createNestApplication();

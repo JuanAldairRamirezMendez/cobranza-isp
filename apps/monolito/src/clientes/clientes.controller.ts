@@ -1,6 +1,6 @@
-/* Copyright NetAndes Telecom 2026 — Clientes */
+/* Copyright NetAndes Telecom 2026 — Clientes (proxy temporal a clientes-service) */
 
-import { Controller, Get, Post, Put, Query, Body, Param } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, Put, Query } from '@nestjs/common';
 import { ClientesModuleService } from './clientes.service.js';
 
 @Controller('clientes')
@@ -8,29 +8,35 @@ export class ClienteController {
   constructor(private readonly servicio: ClientesModuleService) {}
 
   @Get()
-  async listar(@Query('page') page?: string, @Query('itemsPorPagina') itemsPorPagina?: string): Promise<any> {
-    const p = Number(page ?? '0');
-    const ip = Number(itemsPorPagina ?? '20');
-    return this.servicio.listar(p, ip);
+  async listar(
+    @Query('page') page?: string,
+    @Query('itemsPorPagina') itemsPorPagina?: string,
+    @Headers('authorization') autorizacion?: string,
+  ) {
+    return this.servicio.listar(Number(page ?? '0'), Number(itemsPorPagina ?? '20'), autorizacion);
   }
 
   @Post()
-  async crear(@Body() datos: any): Promise<any> {
-    return await this.servicio.crear(datos);
+  async crear(@Body() datos: Parameters<ClientesModuleService['crear']>[0], @Headers('authorization') autorizacion?: string) {
+    return this.servicio.crear(datos, autorizacion);
   }
 
   @Get(':id')
-  async uno(@Param('id') idRuta: string) {
-    return this.servicio.uno(Number(idRuta));
+  async uno(@Param('id') idRuta: string, @Headers('authorization') autorizacion?: string) {
+    return this.servicio.uno(Number(idRuta), autorizacion);
   }
 
   @Put(':id')
-  async actualizar(@Param('id') idRuta: string, @Body() datos: any): Promise<any> {
-    return await this.servicio.actualizar(Number(idRuta), datos);
+  async actualizar(
+    @Param('id') idRuta: string,
+    @Body() datos: Parameters<ClientesModuleService['actualizar']>[1],
+    @Headers('authorization') autorizacion?: string,
+  ) {
+    return this.servicio.actualizar(Number(idRuta), datos, autorizacion);
   }
 
   @Put(':id/inactivar')
-  async inactivar(@Param('id') idRuta: string) {
-    return this.servicio.inactivar(Number(idRuta));
+  async inactivar(@Param('id') idRuta: string, @Headers('authorization') autorizacion?: string) {
+    return this.servicio.inactivar(Number(idRuta), autorizacion);
   }
 }

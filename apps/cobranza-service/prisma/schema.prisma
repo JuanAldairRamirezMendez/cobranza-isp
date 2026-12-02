@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum EstadoContrato {
+  ACTIVO
+  SUSPENDIDO
+  CANCELADO
+}
+
+enum EstadoCobro {
+  PENDIENTE
+  PARCIAL
+  PAGADO
+  VENCIDO
+  ANULADO
+}
+
+enum MedioPago {
+  EFECTIVO
+  TRANSFERENCIA
+  YAPE
+  PLIN
+  TARJETA
+  OTRO
+}
+
+/// Copia local de los contratos de clientes-service (mantenida por eventos).
+/// El id lo asigna clientes-service; aquí no es autoincremental.
+model Contrato {
+  id             Int            @id
+  clienteId      Int
+  planId         Int
+  fechaAlta      DateTime       @default(now())
+  diaVencimiento Int
+  estado         EstadoContrato @default(ACTIVO)
+  precioMensual  Decimal        @default(0) @db.Decimal(10, 2)
+  actualizadoEn  DateTime       @updatedAt
+  cobros         Cobro[]
+
+  @@index([estado])
+}
+
+model Cobro {
+  id               Int            @id @default(autoincrement())
+  contratoId       Int
+  periodo          String         @db.VarChar(7)
+  monto            Decimal        @db.Decimal(10, 2)
+  fechaEmision     DateTime       @default(now())
+  fechaVencimiento DateTime
+  estado           EstadoCobro    @default(PENDIENTE)
+  creadoEn         DateTime       @default(now())
+  actualizadoEn    DateTime       @updatedAt
+  contrato         Contrato       @relation(fields: [contratoId], references: [id])
+  pagos            Pago[]
+
+  @@unique([contratoId, periodo])
+  @@index([estado, fechaVencimiento])
+}
+
+model Pago {
+  id         Int       @id @default(autoincrement())
+  cobroId    Int
+  fecha      DateTime  @default(now())
+  monto      Decimal   @db.Decimal(10, 2)
+  medioPago  MedioPago
+  referencia String?   @db.VarChar(100)
+  /// Id del usuario de auth-service. Sin FK: los usuarios viven en otra base.
+  usuarioId  Int?
+  creadoEn   DateTime  @default(now())
+  cobro      Cobro     @relation(fields: [cobroId], references: [id])
+
+  @@index([cobroId])
+}
+
+/// Consumidores idempotentes: un evento con el mismo UUID se procesa una vez.
+model EventoProcesado {
+  id          String   @id @db.Uuid
+  tipo        String   @db.VarChar(80)
+  procesadoEn DateTime @default(now())
+
+  @@index([procesadoEn])
+}

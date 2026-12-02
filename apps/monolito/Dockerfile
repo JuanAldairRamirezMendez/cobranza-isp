@@ -10,6 +10,8 @@ COPY package.json package-lock.json ./
 COPY apps/monolito/package.json apps/monolito/package.json
 COPY apps/notificaciones-service/package.json apps/notificaciones-service/package.json
 COPY apps/auth-service/package.json apps/auth-service/package.json
+COPY apps/clientes-service/package.json apps/clientes-service/package.json
+COPY apps/cobranza-service/package.json apps/cobranza-service/package.json
 COPY packages/eventos/package.json packages/eventos/package.json
 
 RUN npm ci
