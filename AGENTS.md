@@ -40,6 +40,12 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
   verificación de conteos). `clientes-service` publica `ContratoActivado/Actualizado/Suspendido`
   (con `precioMensual`) para que cobranza mantenga su copia local; las rutas `/interno` se
   protegen con `INTERNO_TOKEN`.
+- Fase M4: `cobranza-service` es la fuente de verdad de cobros, pagos, recordatorios y la copia
+  local de contratos (base lógica `cobranza_svc`). El monolito mantiene `/cobros`, `/pagos` y
+  `/recordatorios` como **proxy temporal** reenviando `Authorization` y `INTERNO_TOKEN` a
+  `cobranza-service` y `notificaciones-service`; espeja en su base local lo que se escribe
+  (best effort, deuda transitoria M3→M4). `cobranza-service` consume eventos
+  `ContratoActivado/Actualizado/Suspendido` de `clientes-service` vía RabbitMQ. Pendiente: M5 Gateway.
 - CI (GitHub Actions): lint, build, unit+e2e (Postgres service container) y `npm audit` que
   registra sin bloquear (pendiente remediar críticas/altas en M6). No se hace push/deploy sin aprobación.
 
@@ -62,3 +68,5 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - [x] Fase M3: Clientes (clientes-service con base `clientes`, CRUD de planes/clientes/contratos,
   eventos de contrato, copia verificada desde el monolito, proxy + espejo local, compose/CI/docs).
   Pendiente: M4 Cobranza.
+- [x] Fase M4: Cobranza (cobranza-service con base `cobranza_svc`, cobros/pagos/recordatorios,
+  eventos de contrato, proxy temporal en monolito, compose/CI/docs). Pendiente: M5 Gateway.
