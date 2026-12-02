@@ -9,6 +9,7 @@ COPY package.json package-lock.json ./
 # Todos los package.json de los workspaces (necesarios para que npm ci resuelva el lock)
 COPY apps/monolito/package.json apps/monolito/package.json
 COPY apps/notificaciones-service/package.json apps/notificaciones-service/package.json
+COPY apps/auth-service/package.json apps/auth-service/package.json
 COPY packages/eventos/package.json packages/eventos/package.json
 
 RUN npm ci

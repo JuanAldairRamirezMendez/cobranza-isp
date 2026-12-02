@@ -1,12 +1,12 @@
-/* Copyright NetAndes Telecom 2026 — Seguridad Controller */
+/* Copyright NetAndes Telecom 2026 — Seguridad Controller (proxy temporal a auth-service) */
 
-import { Body, Controller, Get, HttpCode, Post, Put, Param, Req } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Put, Req } from '@nestjs/common';
 import { Public } from '../auth/public.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
-import { SeguridadService, type UsuarioAutenticado } from './seguridad.service.js';
+import { SeguridadService } from './seguridad.service.js';
 import type { RolUsuario } from '../generated/prisma/client.js';
 
-type PeticionConUsuario = { user: UsuarioAutenticado };
+type PeticionConUsuario = { user: { id: number; rol: string; correo: string } };
 
 @Controller('auth')
 export class SeguridadController {
@@ -20,13 +20,17 @@ export class SeguridadController {
   }
 
   @Get('perfil')
-  obtenerPerfil(@Req() req: PeticionConUsuario): UsuarioAutenticado {
+  obtenerPerfil(@Req() req: PeticionConUsuario) {
     return req.user;
   }
 
   @Roles('ADMIN')
   @Put('usuario/:id/rol')
-  async actualizarRol(@Param('id') id: number, @Body('rol') rol: RolUsuario) {
-    return { actualizado: true, id, nuevoRol: rol };
+  async actualizarRol(
+    @Param('id') id: string,
+    @Body('rol') rol: RolUsuario,
+    @Headers('authorization') autorizacion?: string,
+  ) {
+    return this.servicio.cambiarRol(Number(id), rol, autorizacion);
   }
 }
