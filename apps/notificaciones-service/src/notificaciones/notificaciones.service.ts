@@ -1,0 +1,96 @@
+/* Copyright NetAndes Telecom 2026 — Notificaciones Service */
+
+import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service.js';
+import type { TipoRecordatorio } from '../generated/prisma/client.js';
+
+export interface RecordatorioInput {
+  cobroId: number;
+  tipo: TipoRecordatorio;
+  fechaVencimiento: string;
+}
+
+@Injectable()
+export class NotificacionesService {
+  private readonly logger = new Logger(NotificacionesService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async crearRecordatorioSiNoExiste(
+    cobroId: number,
+    tipo: TipoRecordatorio,
+    _fechaVencimiento: string,
+  ): Promise<void> {
+    const existe = await this.prisma.recordatorio.findUnique({
+      where: { cobroId_tipo: { cobroId, tipo } },
+    });
+
+    if (existe) {
+      this.logger.log(`Recordatorio ya existe: cobroId=${cobroId}, tipo=${tipo}`);
+      return;
+    }
+
+    await this.prisma.recordatorio.create({
+      data: {
+        cobroId,
+        tipo,
+        canal: 'CORREO',
+        resultado: 'SIMULADO', // Simulado por defecto
+        detalle: `Recordatorio ${tipo} programado para cobro ${cobroId}`,
+      },
+    });
+
+    this.logger.log(`Recordatorio creado: cobroId=${cobroId}, tipo=${tipo}`);
+  }
+
+  async cancelarRecordatoriosPendientes(cobroId: number): Promise<void> {
+    const resultado = await this.prisma.recordatorio.updateMany({
+      where: {
+        cobroId,
+        resultado: 'SIMULADO',
+      },
+      data: {
+        resultado: 'ENVIADO', // Marcamos como enviado para no reenviar
+        detalle: 'Cancelado por pago registrado',
+      },
+    });
+
+    this.logger.log(`Recordatorios cancelados para cobro ${cobroId}: ${resultado.count}`);
+  }
+
+  async enviarRecordatoriosPendientes(): Promise<number> {
+    const pendientes = await this.prisma.recordatorio.findMany({
+      where: { resultado: 'SIMULADO' },
+      take: 50,
+    });
+
+    let enviados = 0;
+    for (const r of pendientes) {
+      try {
+        // Simulación de envío (en producción: integración con proveedor de correo)
+        this.logger.log(`[SIMULADO] Enviando recordatorio ${r.tipo} para cobro ${r.cobroId}`);
+
+        await this.prisma.recordatorio.update({
+          where: { id: r.id },
+          data: { resultado: 'ENVIADO', detalle: 'Enviado (simulado)' },
+        });
+        enviados++;
+      } catch (error) {
+        await this.prisma.recordatorio.update({
+          where: { id: r.id },
+          data: { resultado: 'FALLIDO', detalle: String(error) },
+        });
+        this.logger.error(`Fallo enviando recordatorio ${r.id}:`, error);
+      }
+    }
+
+    return enviados;
+  }
+
+  async obtenerRecordatorios(cobroId?: number) {
+    return this.prisma.recordatorio.findMany({
+      where: cobroId ? { cobroId } : {},
+      orderBy: { fechaEnvio: 'desc' },
+    });
+  }
+}

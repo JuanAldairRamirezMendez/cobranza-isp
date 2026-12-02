@@ -1,0 +1,93 @@
+# CI del monorepo cobranza-isp
+# Corrijo en push a main/dev/features y en pull_request.
+# Fase M6 del plan: lint, pruebas, build, audit. El audit NO bloquea el job
+# (registra el reporte como artefacto); las vulnerabilidades se remedian aparte.
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - 'feature/**'
+  pull_request:
+
+jobs:
+  test-build:
+    name: Build, lint y pruebas
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: cobranza
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: cobranza123456789
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U app -d cobranza"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/cobranza
+      DATABASE_URL_NOTIFICACIONES: postgresql://app:cobranza123456789@localhost:5432/notificaciones
+      JWT_SECRET: clave_de_pruebas_jwt_minimo_32_caracteres_000
+      JWT_EXPIRES_IN: 1h
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias (workspaces)
+        run: npm ci --legacy-peer-deps
+
+      - name: Generar clientes Prisma por servicio (outputs separados)
+        run: |
+          npx prisma generate --schema apps/monolito/prisma/schema.prisma
+          npx prisma generate --schema apps/notificaciones-service/prisma/schema.prisma
+
+      - name: Build (eventos + monolito + notificaciones)
+        run: npm run build:all
+
+      - name: Prisma validate (monolito y notificaciones)
+        run: |
+          npx prisma validate --schema apps/monolito/prisma/schema.prisma
+          npx prisma validate --schema apps/notificaciones-service/prisma/schema.prisma
+
+      - name: Pruebas unitarias
+        run: |
+          npm run test
+          npm run test:notificaciones
+
+      - name: Aplicar migraciones (monolito) para e2e
+        # Desde el workspace: carga apps/monolito/prisma.config.ts (con datasource.url).
+        # Desde la raíz, Prisma 7 no resuelve el url y falla (P: datasource.url required).
+        working-directory: apps/monolito
+        run: npx prisma migrate deploy
+
+      - name: Pruebas e2e (monolito contra Postgres service container)
+        run: npm run test:e2e
+
+      - name: Lint (monolito y notificaciones)
+        run: npm run lint:all
+
+      - name: Audit de dependencias (registro, sin bloquear)
+        if: always()
+        run: |
+          npm audit --json > audit-root.json 2>&1 || true
+          npm audit --prefix apps/notificaciones-service --json > audit-notif.json 2>&1 || true
+          echo "Audit completado (reporte en artefactos)."
+
+      - name: Subir reportes de audit como artefacto
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-audit-reports
+          path: |
+            audit-root.json
+            audit-notif.json

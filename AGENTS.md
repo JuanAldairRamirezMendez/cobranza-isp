@@ -13,6 +13,7 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - Un solo servicio (monolito modular); tareas programadas con `@nestjs/schedule`.
 - Sin secretos en el repositorio: variables de entorno + `.env.example`.
 - Commits con Conventional Commits.
+- Ramas: `main` → `dev` → `feature/fix/bugs` (toda rama de trabajo sale de `dev`; `dev` se integra a `main`).
 - Un slice a la vez, con pruebas.
 
 ## Decisiones
@@ -21,13 +22,23 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - Se quitó la telemetría de terceros (NestJS Observe) que traía el scaffold: no se pidió.
 - Facturación electrónica SUNAT fuera del MVP.
 - Prisma 7.10.1 con `@prisma/adapter-pg` y `prisma.config.ts`; pruebas e2e aisladas en base `cobranza_test`.
+- Monorepo npm con UN lock en la raíz; los `package-lock.json` por workspace quedan fuera.
+- Cada servicio genera su cliente Prisma a `src/generated/prisma` (`output` en el schema) para
+  no pisarse; el build copia el generado a `dist/generated` (script `scripts/copy-generated.mjs`).
+- CI (GitHub Actions): lint, build, unit+e2e (Postgres service container) y `npm audit` que
+  registra sin bloquear (pendiente remediar críticas/altas en M6). No se hace push/deploy sin aprobación.
 
 ## Avance
 - [x] Slice 0: base NestJS + /health + Docker
 - [x] Slice 1: Datos (Prisma 7.10.1 + esquema + migración inicial)
+- **Arquitectura: PLAN-REV2.md reemplaza las decisiones de PLAN.md → migración a microservicios por decisión del curso (fase M0 en adelante)**
 - [x] Slice 2: Clientes/Planes/Contratos (CRUD, validación, inactivación)
 - [x] Slice 3: Cobros (generación mensual idempotente, vencimiento meses cortos)
 - [x] Slice 4: Pagos (parcial/total, exceso rechazado, transacción)
 - [x] Slice 5: Seguridad (JWT guard global + @Public, hash scrypt, roles, semilla admin)
 - [x] Slice 6: Recordatorios (notificador intercambiable simulado, idempotente, cron diario)
 - [x] Slice 7: Despliegue Railway (Dockerfile + migrate deploy + /health; config por dashboard)
+- [x] Fase M0: Preparación (Monorepo, pruebas de caracterización, respaldo DB)
+- [x] Fase M1: Broker + notificaciones (RabbitMQ, @cobranza/eventos, notificaciones-service con
+  DLQ, eventos del monolito) + CI (GitHub Actions, verde en feature/m1-ci-railway) + config Railway.
+  Ramas `dev` y `feature/m1-ci-railway` en origin. Pendiente: deploy real (M7) y merge dev→main.

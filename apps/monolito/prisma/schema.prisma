@@ -1,0 +1,175 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TipoDocumento {
+  DNI
+  RUC
+  CE
+}
+
+enum EstadoContrato {
+  ACTIVO
+  SUSPENDIDO
+  CANCELADO
+}
+
+enum EstadoCobro {
+  PENDIENTE
+  PARCIAL
+  PAGADO
+  VENCIDO
+  ANULADO
+}
+
+enum MedioPago {
+  EFECTIVO
+  TRANSFERENCIA
+  YAPE
+  PLIN
+  TARJETA
+  OTRO
+}
+
+enum TipoRecordatorio {
+  PREVIO_3_DIAS
+  DIA_VENCIMIENTO
+}
+
+enum CanalRecordatorio {
+  CORREO
+}
+
+enum ResultadoRecordatorio {
+  ENVIADO
+  SIMULADO
+  FALLIDO
+}
+
+enum RolUsuario {
+  ADMIN
+  COBRANZA
+  GERENCIA
+  AUDITOR
+}
+
+model Plan {
+  id            Int        @id @default(autoincrement())
+  nombre        String     @unique @db.VarChar(100)
+  velocidadMbps Int
+  precioMensual Decimal    @db.Decimal(10, 2)
+  activo        Boolean    @default(true)
+  creadoEn      DateTime   @default(now())
+  actualizadoEn DateTime   @updatedAt
+  contratos     Contrato[]
+}
+
+model Cliente {
+  id                  Int           @id @default(autoincrement())
+  tipoDocumento       TipoDocumento
+  documento           String        @unique @db.VarChar(20)
+  nombres             String        @db.VarChar(200)
+  direccion           String        @db.VarChar(300)
+  telefono            String        @db.VarChar(20)
+  correo              String        @db.VarChar(150)
+  consentimientoDatos Boolean       @default(true)
+  activo              Boolean       @default(true)
+  creadoEn            DateTime      @default(now())
+  actualizadoEn       DateTime      @updatedAt
+  contratos           Contrato[]
+}
+
+model Contrato {
+  id             Int            @id @default(autoincrement())
+  clienteId      Int
+  planId         Int
+  fechaAlta      DateTime       @default(now())
+  diaVencimiento Int
+  estado         EstadoContrato @default(ACTIVO)
+  creadoEn       DateTime       @default(now())
+  actualizadoEn  DateTime       @updatedAt
+  cliente        Cliente        @relation(fields: [clienteId], references: [id])
+  plan           Plan           @relation(fields: [planId], references: [id])
+  cobros         Cobro[]
+
+  @@index([estado])
+  @@index([clienteId])
+}
+
+model Cobro {
+  id               Int            @id @default(autoincrement())
+  contratoId       Int
+  periodo          String         @db.VarChar(7)
+  monto            Decimal        @db.Decimal(10, 2)
+  fechaEmision     DateTime       @default(now())
+  fechaVencimiento DateTime
+  estado           EstadoCobro    @default(PENDIENTE)
+  creadoEn         DateTime       @default(now())
+  actualizadoEn    DateTime       @updatedAt
+  contrato         Contrato       @relation(fields: [contratoId], references: [id])
+  pagos            Pago[]
+  recordatorios    Recordatorio[]
+
+  @@unique([contratoId, periodo])
+  @@index([estado, fechaVencimiento])
+}
+
+model Pago {
+  id         Int       @id @default(autoincrement())
+  cobroId    Int
+  fecha      DateTime  @default(now())
+  monto      Decimal   @db.Decimal(10, 2)
+  medioPago  MedioPago
+  referencia String?   @db.VarChar(100)
+  usuarioId  Int?
+  creadoEn   DateTime  @default(now())
+  cobro      Cobro     @relation(fields: [cobroId], references: [id])
+  usuario    Usuario?  @relation(fields: [usuarioId], references: [id])
+
+  @@index([cobroId])
+}
+
+model Recordatorio {
+  id         Int                   @id @default(autoincrement())
+  cobroId    Int
+  tipo       TipoRecordatorio
+  canal      CanalRecordatorio     @default(CORREO)
+  fechaEnvio DateTime              @default(now())
+  resultado  ResultadoRecordatorio
+  detalle    String?               @db.VarChar(300)
+  cobro      Cobro                 @relation(fields: [cobroId], references: [id])
+
+  @@unique([cobroId, tipo])
+}
+
+model Usuario {
+  id             Int         @id @default(autoincrement())
+  nombre         String      @db.VarChar(150)
+  correo         String      @unique @db.VarChar(150)
+  hashContrasena String      @db.VarChar(255)
+  rol            RolUsuario
+  activo         Boolean     @default(true)
+  creadoEn       DateTime    @default(now())
+  actualizadoEn  DateTime    @updatedAt
+  pagos          Pago[]
+  auditorias     Auditoria[]
+}
+
+model Auditoria {
+  id        Int      @id @default(autoincrement())
+  usuarioId Int?
+  accion    String   @db.VarChar(80)
+  entidad   String   @db.VarChar(80)
+  entidadId Int?
+  detalle   String?  @db.VarChar(500)
+  fechaHora DateTime @default(now())
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@index([entidad, entidadId])
+  @@index([fechaHora])
+}
