@@ -6,6 +6,9 @@
     "apps/*",
     "packages/*"
   ],
+  "overrides": {
+    "effect": "3.22.6"
+  },
   "scripts": {
     "build": "npm run build -w @cobranza/eventos && npm run build -w apps/monolito",
     "build:notificaciones": "npm run build -w apps/notificaciones-service",

@@ -1,6 +1,7 @@
 /* Copyright NetAndes Telecom 2026 — Cobranza Service */
 
 import { Module } from '@nestjs/common';
+import { LoggerModule } from 'nestjs-pino';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from './auth/auth.module.js';
 import { ConfigModule } from './config/config.module.js';
@@ -14,6 +15,12 @@ import { EventosModule } from './eventos/eventos.module.js';
 
 @Module({
   imports: [
+    LoggerModule.forRoot({
+      pinoHttp: {
+        level: process.env.NODE_ENV !== 'production' ? 'debug' : 'info',
+        transport: process.env.NODE_ENV !== 'production' ? { target: 'pino-pretty' } : undefined,
+      },
+    }),
     ScheduleModule.forRoot(),
     ConfigModule,
     PrismaModule,
