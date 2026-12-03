@@ -5,7 +5,7 @@ Sistema de cobranza de un ISP (caso de estudio NetAndes Telecom) que reemplaza E
 Todo el proyecto (código, comentarios, commits, docs) va **en español**.
 
 ## Stack
-NestJS 12 (ESM, Vitest) · PostgreSQL 16 · Prisma (desde el slice 1) · Docker · Railway.
+NestJS 12 (ESM, Vitest) · PostgreSQL 16 · Prisma (desde el slice 1) · Docker · Render.
 Nest 12 es ESM: los imports relativos terminan en `.js`; no existe `__dirname`;
 los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 
@@ -17,8 +17,7 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - Un slice a la vez, con pruebas.
 
 ## Decisiones
-- Railway en lugar de AWS (más simple). Ojo: sus respaldos son más limitados que RDS
-  y afectan la meta RPO/RTO del informe; verificar en la documentación de Railway.
+- Render en lugar de Railway/AWS (manejo nativo de monorepo con Root Directory, Private Services para microservicios internos, Postgres gestionado, red privada por Project). Verificar backups y RPO/RTO en docs de Render.
 - Se quitó la telemetría de terceros (NestJS Observe) que traía el scaffold: no se pidió.
 - Facturación electrónica SUNAT fuera del MVP.
 - Prisma 7.10.1 con `@prisma/adapter-pg` y `prisma.config.ts`; pruebas e2e aisladas en base `cobranza_test`.
@@ -54,6 +53,7 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
   ser proxy y se prepara para ser desactivado. El gateway usa JWT guard global stateless.
 - CI (GitHub Actions): lint, build, unit+e2e (Postgres service container) y `npm audit` que
   registra sin bloquear (pendiente remediar críticas/altas en M6). No se hace push/deploy sin aprobación.
+- Despliegue: Render (Project + Private Services + Web Service + Postgres gestionado). Ver `DEPLOY-RENDER.md`.
 
 ## Avance
 - [x] Slice 0: base NestJS + /health + Docker
@@ -64,11 +64,11 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - [x] Slice 4: Pagos (parcial/total, exceso rechazado, transacción)
 - [x] Slice 5: Seguridad (JWT guard global + @Public, hash scrypt, roles, semilla admin)
 - [x] Slice 6: Recordatorios (notificador intercambiable simulado, idempotente, cron diario)
-- [x] Slice 7: Despliegue Railway (Dockerfile + migrate deploy + /health; config por dashboard)
+- [x] Slice 7: Despliegue (Dockerfile + migrate deploy + /health; config por dashboard Render)
 - [x] Fase M0: Preparación (Monorepo, pruebas de caracterización, respaldo DB)
 - [x] Fase M1: Broker + notificaciones (RabbitMQ, @cobranza/eventos, notificaciones-service con
-  DLQ, eventos del monolito) + CI (GitHub Actions, verde en feature/m1-ci-railway) + config Railway.
-  Ramas `dev` y `feature/m1-ci-railway` en origin. Pendiente: deploy real (M7) y merge dev→main.
+  DLQ, eventos del monolito) + CI (GitHub Actions, verde en feature/m1-ci-railway) + config Render.
+  Ramas `dev` y `feature/m1-ci-railway` en origin.
 - [x] Fase M2: Auth (auth-service con base `auth`, login/perfil/roles, validación JWT stateless
   en el monolito, proxy temporal `/auth` y `/roles`, compose/CI/docs). Pendiente: M3 Clientes.
 - [x] Fase M3: Clientes (clientes-service con base `clientes`, CRUD de planes/clientes/contratos,
@@ -77,4 +77,8 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - [x] Fase M4: Cobranza (cobranza-service con base `cobranza_svc`, cobros/pagos/recordatorios,
   eventos de contrato, proxy temporal en monolito, compose/CI/docs).
 - [x] Fase M5: Gateway (gateway-service con base `gateway`, enrutamiento a todos los microservicios,
-  JWT stateless, proxy temporal del monolito eliminado, compose/CI/docs). Pendiente: M6 (remediación audit, observabilidad) y M7 (deploy Railway multi-servicio).
+  JWT stateless, proxy temporal del monolito eliminado, compose/CI/docs).
+- [x] Fase M6: Observabilidad (logs estructurados nestjs-pino en 6 servicios) + Remediación npm audit
+  (overrides effect). CI verde en main.
+- [x] Fase M7: Deploy Render (Project + 6 servicios + 6 Postgres + RabbitMQ Docker, CI verde en main).
+  Documentación en `DEPLOY-RENDER.md`. Pendiente: ejecución en dashboard de Render.
