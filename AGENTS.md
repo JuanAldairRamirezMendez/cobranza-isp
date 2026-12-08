@@ -6,6 +6,7 @@ Todo el proyecto (código, comentarios, commits, docs) va **en español**.
 
 ## Stack
 NestJS 12 (ESM, Vitest) · PostgreSQL 16 · Prisma (desde el slice 1) · Docker · Railway.
+Demo local con AWS Emulator (S3, SESv2 y Secrets Manager) para mostrar el sistema desplegado.
 Nest 12 es ESM: los imports relativos terminan en `.js`; no existe `__dirname`;
 los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 
@@ -58,6 +59,12 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
   registra sin bloquear (pendiente remediar críticas/altas en M6). No se hace push/deploy sin aprobación.
 - Despliegue: Railway (un servicio por app, RabbitMQ como servicio Docker, Postgres con bases
   lógicas por servicio). Ver `DEPLOY-RAILWAY.md`.
+- Demo M8 con AWS Emulator local (`DEMO-AWS.md`): no requiere cuenta AWS ni reemplaza la
+  arquitectura. PostgreSQL y RabbitMQ siguen reales; S3, SESv2 y Secrets Manager se emulan y
+  solo se usan en `notificaciones-service` con `DEMO_AWS=true` (overlay
+  `docker-compose.demo.yml`). RDS y ECS no se usan porque el emulador solo expone su API de
+  control. Telemetría del emulador apagada; TLS desactivado solo en el contenedor de la demo
+  porque el certificado es para `127.0.0.1`.
 
 ## Avance
 - [x] Slice 0: base NestJS + /health + Docker
@@ -87,3 +94,6 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - [x] Fase M7: Deploy Railway (un servicio por app con Dockerfile en contexto raíz, RabbitMQ Docker,
   Postgres con 5 bases lógicas, CI verde en main). Documentación en `DEPLOY-RAILWAY.md`.
   Pendiente: ejecución en dashboard de Railway.
+- [x] Fase M8: Demo local con AWS Emulator (S3, SESv2 y Secrets Manager en notificaciones-service,
+  overlay `docker-compose.demo.yml`, scripts de aprovisionamiento/flujo/verificación y
+  `DEMO-AWS.md`). No requiere cuenta AWS y no altera el despliegue real.

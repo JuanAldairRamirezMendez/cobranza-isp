@@ -1,0 +1,46 @@
+# Overlay SOLO para la demo local con AWS Emulator.
+# Uso normal: ./scripts/demo-aws/levantar.sh (exporta las credenciales del emulador).
+# Manual: exporta antes AWS_ACCESS_KEY_ID y AWS_SECRET_ACCESS_KEY desde
+# ~/.aws/emulator/9297/emulator_credentials.
+# No usar en producción ni en CI.
+services:
+  aws-emulator:
+    build:
+      context: ./docker/aws-emulator
+    image: cobranza/aws-emulator:local
+    # Telemetría apagada: la demo no debe enviar datos a AWS.
+    command: ["--telemetry", "off"]
+    ports:
+      - "127.0.0.1:9297:9297"
+    volumes:
+      # El emulador escribe credenciales y su certificado en este directorio.
+      - ${HOME}/.aws/emulator:/home/emulator/.aws/emulator
+    # Los archivos quedan a nombre del usuario que ejecuta la demo.
+    user: "${USER_UID:-1000}:${USER_GID:-1000}"
+    mem_limit: 2g
+    memswap_limit: 2g
+
+  notificaciones:
+    environment:
+      DEMO_AWS: "true"
+      DEMO_S3_BUCKET: ${DEMO_S3_BUCKET:-netandes-comprobantes}
+      DEMO_SES_FROM: ${DEMO_SES_FROM:-notificaciones@netandes.pe}
+      DEMO_EMAIL_TO: ${DEMO_EMAIL_TO:-profesor@netandes.pe}
+      DEMO_SECRET_ID: ${DEMO_SECRET_ID:-cobranza/demo/aws}
+      AWS_ENDPOINT_URL: https://aws-emulator:9297
+      AWS_REGION: us-east-1
+      AWS_DEFAULT_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      # Credenciales efímeras que genera el emulador; las exporta levantar.sh.
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      # El certificado del emulador es para 127.0.0.1 y el contenedor lo alcanza
+      # como "aws-emulator". Solo en esta demo local se desactiva la validación.
+      NODE_TLS_REJECT_UNAUTHORIZED: "0"
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      aws-emulator:
+        condition: service_started

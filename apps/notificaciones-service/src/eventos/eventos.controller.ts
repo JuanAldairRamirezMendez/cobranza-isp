@@ -64,6 +64,8 @@ export class EventosController {
     await this.procesarSiNoDuplicado(evento, async () => {
       // Al registrar pago, cancelar recordatorios pendientes de ese cobro
       await this.notificaciones.cancelarRecordatoriosPendientes(evento.datos.cobroId);
+      // Demo AWS: dejar una copia del comprobante en S3 (best-effort).
+      await this.notificaciones.registrarComprobantePago(evento.datos);
     });
   }
 

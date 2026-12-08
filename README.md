@@ -1,185 +1,341 @@
-# Cobranza ISP
+# Cobranza ISP — NetAndes Telecom
 
-Sistema de cobranza de internet (NetAndes Telecom, caso de estudio) construido con
-**NestJS + PostgreSQL + Docker**, pensado para desplegarse en **Railway**.
+[![Node.js](https://img.shields.io/badge/Node.js-22.x-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![NestJS](https://img.shields.io/badge/NestJS-12-E0234E?logo=nestjs&logoColor=white)](https://nestjs.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Prisma](https://img.shields.io/badge/Prisma-7.10-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
+[![RabbitMQ](https://img.shields.io/badge/RabbitMQ-3.13-FF6600?logo=rabbitmq&logoColor=white)](https://www.rabbitmq.com/)
+[![Docker](https://img.shields.io/badge/Docker-24+-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](#licencia)
 
-## Requisitos
-- Docker y Docker Compose
-- Node.js 22 y npm (para desarrollo sin Docker)
+> **Sistema de cobranza para ISP** que reemplaza planillas Excel por una arquitectura de microservicios moderna, con demo local usando **AWS Emulator** (S3, SESv2, Secrets Manager) y panel visual estilo AWS Console.
 
-## Cómo ejecutarlo (Docker)
-```bash
-cp .env.example .env        # y cambia DB_PASSWORD y JWT_SECRET
-docker compose up --build
-curl localhost:3000/health  # -> {"status":"ok"}
+---
+
+## 📋 Tabla de Contenidos
+
+- [Arquitectura](#-arquitectura)
+- [Quickstart (Demo M8)](#-quickstart-demo-m8-con-aws-emulator)
+- [Panel Visual AWS](#-panel-visual-aws-nuevo-en-m8)
+- [URLs y Accesos](#-urls-y-accesos)
+- [Desarrollo Local](#-desarrollo-local)
+- [Testing](#-testing)
+- [Despliegue en Railway](#-despliegue-en-railway)
+- [Estructura del Monorepo](#-estructura-del-monorepo)
+- [Scripts de Demo](#-scripts-de-demo-m8)
+- [Variables de Entorno](#-variables-de-entorno-clave)
+- [Troubleshooting](#-troubleshooting-rápido)
+- [Flujo de Trabajo Git](#-flujo-de-trabajo-git)
+- [Licencia](#licencia)
+
+---
+
+## 🏗 Arquitectura
+
 ```
-`docker compose` levanta siete contenedores: `db` (Postgres 16 con las bases lógicas
-`cobranza`, `auth`, `clientes`, `notificaciones` y `gateway`), `rabbitmq`, `auth` (3004),
-`clientes` (3005), `api` (3002), `notificaciones` (3003) y `gateway` (3000). El script
-`docker/init-db.sql` crea las bases de los servicios **solo con el volumen vacío**; si ya
-tenías datos, créalas a mano (ver el propio script).
-
-## Desarrollo sin Docker
-```bash
-npm install
-npm run start:dev           # monolito en :3000 (proxy de /auth, /roles, /planes, /clientes y /contratos)
-npm run start:dev:auth      # auth-service en :3002 (DATABASE_URL propia o DB_NAME_AUTH=auth)
-npm run start:dev:clientes  # clientes-service en :3001 (DB_NAME_CLIENTES=clientes)
-npm run start:dev:gateway   # gateway-service en :3000 (DB_NAME_GATEWAY=gateway)
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                           API Gateway (puerto 3100)                         │
+│                    JWT Stateless + Routing + Health Check                   │
+└─────────────────────────────────┬───────────────────────────────────────────┘
+                                  │
+        ┌─────────────────────────┼─────────────────────────┐
+        ▼                         ▼                         ▼
+┌───────────────┐         ┌───────────────┐         ┌───────────────┐
+│  Auth Svc     │         │ Clientes Svc  │         │ Cobranza Svc  │
+│  :3004        │         │ :3005         │         │ :3006         │
+│  (auth DB)    │         │ (clientes DB) │         │ (cobranza_svc)│
+└───────┬───────┘         └───────┬───────┘         └───────┬───────┘
+        │                         │                         │
+        └─────────────────────────┼─────────────────────────┘
+                                  ▼
+                    ┌───────────────────────────┐
+                    │     RabbitMQ (Broker)     │
+                    │  Events: ContratoActivado │
+                    │           PagoRegistrado  │
+                    └───────────────┬───────────┘
+                                    ▼
+                    ┌───────────────────────────┐
+                    │   Notificaciones Svc      │
+                    │   :3003                   │
+                    │   AWS Emulator (S3/SES/   │
+                    │   Secrets Manager)        │
+                    └───────────────────────────┘
 ```
 
-## Pruebas y base de datos
+**6 Microservicios** + **PostgreSQL 16** (5 bases lógicas) + **RabbitMQ** + **AWS Emulator** (solo demo).
+
+| Servicio | Puerto | Base Lógica | Responsabilidad |
+|----------|--------|-------------|-----------------|
+| `gateway-service` | 3100 | `gateway` | Entry point, JWT guard, routing |
+| `auth-service` | 3004 | `auth` | Usuarios, login, roles, JWT |
+| `clientes-service` | 3005 | `clientes` | Planes, clientes, contratos |
+| `cobranza-service` | 3006 | `cobranza_svc` | Cobros, pagos, recordatorios |
+| `notificaciones-service` | 3003 | `notificaciones` | Email (SESv2), S3, consumidor RabbitMQ |
+| `monolito` (legacy) | — | `cobranza` | Proxy temporal (desactivado en M8) |
+
+---
+
+## 🚀 Quickstart (Demo M8 con AWS Emulator)
+
+> **Todo en un comando:** levanta 9 contenedores, aprovisiona AWS local, ejecuta flujo completo y abre panel visual.
+
 ```bash
-npx prisma migrate deploy                        # monolito (apps/monolito)
-npm run test                                     # unitarias del monolito
-npm run test:notificaciones                      # unitarias de notificaciones
-npm run test:auth                                # unitarias de auth
-npm run test:clientes                            # unitarias de clientes
-npm run test:cobranza                            # unitarias de cobranza
-npm run test:gateway                             # unitarias de gateway
-npm run test:e2e                                 # e2e del monolito
-npm run test:e2e:auth                            # e2e de auth (BD auth migrada)
-npm run test:e2e:clientes                        # e2e de clientes (BD clientes migrada)
-npm run test:e2e:cobranza                        # e2e de cobranza (BD cobranza_svc migrada)
-npm run test:e2e:gateway                         # e2e de gateway (BD gateway migrada)
-npm run lint:all                                 # linter de los seis servicios
-npm run build:all                                # compilación de los seis servicios
+# 1. Clonar y entrar
+git clone https://github.com/<tu-org>/cobranza-isp.git
+cd cobranza-isp
+git checkout dev
+
+# 2. Variables de entorno (valores demo seguros)
+cp .env.example .env
+
+# 3. Levantar TODO (build + demo + panel)
+./scripts/demo-aws/levantar.sh
+# O en background:
+nohup ./scripts/demo-aws/levantar.sh > /tmp/demo.log 2>&1 &
+
+# 4. Abrir panel visual (¡nuevo en M8!)
+./scripts/demo-aws/panel.sh
+# → http://127.0.0.1:8090
 ```
-Los e2e esperan una base migrada. Para aislarlos en local:
+
+**Lo que hace `levantar.sh`:**
+1. `docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build`
+2. Espera health checks (DB, RabbitMQ, Emulator, Gateway, 4 microservicios)
+3. `aprovisionar.mjs` → Crea bucket S3, identidades SES, secreto Secrets Manager
+4. `flujo-demo.mjs` → Plan → Cliente → Contrato → Cobros → Pago → Recordatorios
+5. `verificar.mjs` → Muestra evidencia en consola
+
+---
+
+## 🖥 Panel Visual AWS (Nuevo en M8)
+
+**Interfaz web estilo AWS Management Console** para demostrar al profesor sin terminal.
+
+| URL | Qué Ves |
+|-----|---------|
+| `http://127.0.0.1:8090` | **8 servicios Docker** (todo verde), **S3** bucket `netandes-comprobantes` con objetos `pago-*.json` y `recordatorio-*.json`, **SES** identidades verificadas, **Secrets Manager** secreto `cobranza/demo/aws`, **Gateway health** |
+
 ```bash
-DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/cobranza_e2e npx prisma migrate deploy --schema apps/monolito/prisma/schema.prisma
-DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/auth_e2e     npx prisma migrate deploy --schema apps/auth-service/prisma/schema.prisma
-DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/clientes_e2e npx prisma migrate deploy --schema apps/clientes-service/prisma/schema.prisma
-DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/cobranza_svc_e2e npx prisma migrate deploy --schema apps/cobranza-service/prisma/schema.prisma
-DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/gateway_e2e   npx prisma migrate deploy --schema apps/gateway-service/prisma/schema.prisma
+# Arrancar panel (foreground, Ctrl+C para parar)
+./scripts/demo-aws/panel.sh
+
+# O en background
+nohup ./scripts/demo-aws/panel.sh > /tmp/panel.log 2>&1 &
 ```
 
-### Copiar los datos del monolito a clientes-service (M3)
-Antes de cortar el tráfico de clientes, copia y verifica (idempotente):
+**Características:**
+- ✅ Auto-refresh cada 3 segundos
+- ✅ Badges de estado estilo AWS (verde/amarillo/rojo)
+- ✅ Tablas responsive con hover
+- ✅ JSON viewer con syntax highlighting
+- ✅ Firma SigV4 automática del lado servidor (el navegador no necesita credenciales AWS)
+
+---
+
+## 🔗 URLs y Accesos
+
+| Componente | URL | Credenciales / Notas |
+|------------|-----|---------------------|
+| **Panel Visual AWS** | `http://127.0.0.1:8090` | Sin auth, solo localhost |
+| **API Gateway** | `http://127.0.0.1:3100` | Entry point único |
+| **Gateway Health** | `http://127.0.0.1:3100/health` | `{"status":"ok","service":"gateway"}` |
+| **RabbitMQ Management** | `http://127.0.0.1:15672` | `guest` / `guest` |
+| **Auth Service** | `http://127.0.0.1:3004/health` | Directo (debug) |
+| **Clientes Service** | `http://127.0.0.1:3005/health` | Directo (debug) |
+| **Cobranza Service** | `http://127.0.0.1:3006/health` | Directo (debug) |
+| **Notificaciones Service** | `http://127.0.0.1:3003/health` | Directo (debug) |
+| **AWS Emulator API** | `https://127.0.0.1:9297` | Requiere SigV4 (usa panel o scripts) |
+| **PostgreSQL** | `127.0.0.1:5433` | `postgres` / `postgres` (5 DB lógicas) |
+
+> **Ver documento completo:** [`docs/URLS-Y-ACCESOS.md`](docs/URLS-Y-ACCESOS.md) — todas las URLs, cURL de prueba, puertos, credenciales y troubleshooting.
+
+---
+
+## 💻 Desarrollo Local
+
 ```bash
-ORIGEN_DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/cobranza \
-DESTINO_DATABASE_URL=postgresql://app:<clave>@127.0.0.1:5433/clientes \
-node apps/clientes-service/scripts/copiar-desde-monolito.mjs
+# Instalar dependencias (monorepo npm, un solo lockfile en raíz)
+npm ci
 
-# Solo comparar, sin escribir
-... node apps/clientes-service/scripts/copiar-desde-monolito.mjs --verificar
+# Desarrollo con Docker (recomendado, parity con prod)
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
+
+# Desarrollo sin Docker (requiere Postgres 16 y RabbitMQ locales)
+npm run start:dev           # monolito (legacy proxy) en :3000
+npm run start:dev:auth      # auth-service en :3002
+npm run start:dev:clientes  # clientes-service en :3001
+npm run start:dev:cobranza  # cobranza-service en :3005
+npm run start:dev:notif     # notificaciones-service en :3003
+npm run start:dev:gateway   # gateway-service en :3000
 ```
-El script conserva ids y fechas, ajusta las secuencias y falla si los conteos o la suma de
-precios no coinciden. Durante M3 el monolito espeja en su base local lo que se escribe en
-clientes-service para que la generación de cobros siga funcionando.
 
-## Despliegue en Railway (Slice 7 + M1 + M2 + M3)
-El sistema son seis servicios (monolito API + auth-service + clientes-service +
-cobranza-service + notificaciones-service + gateway-service) más el broker RabbitMQ y
-PostgreSQL. El cliente Prisma se genera dentro del `build` de cada workspace
-(`prisma generate`), así que el build funciona igual en Railway, Docker y CI sin pasos manuales.
-El arranque de producción aplica migraciones pendientes y ejecuta `dist/main.js` (no recompila
-en runtime). Desde M2 el monolito valida el JWT de forma stateless y hace de **proxy temporal**
-de `/auth` y `/roles` hacia `auth-service`; desde M3 hace lo mismo con `/planes`, `/clientes` y
-`/contratos` hacia `clientes-service`; desde M4 hace lo mismo con `/cobros`, `/pagos` y
-`/recordatorios` hacia `cobranza-service`. En M5 el gateway asume todo el enrutamiento
-y el monolito deja de ser proxy.
+---
 
-### Builders soportados
-- **Railpack (raíz del repo)**: Railway detecta el monorepo (`workspaces`), ejecuta `npm run build`
-  y `npm run start` de la raíz. La versión de Node se fija con `.nvmrc` (22). Sirve para `api`.
-- **Dockerfile por servicio (recomendado)**: más reproducible y es el que usan `docker compose`
-  y el despliegue multi-servicio. El contexto de build es la **raíz** del repo, no la carpeta
-  del servicio.
+## 🧪 Testing
 
-### 1. Conecta el repo y elige la rama
-Conecta `JuanAldairRamirezMendez/cobranza-isp` y despliega desde `main` (o `dev` para staging).
+```bash
+# Lint + Format (ESLint + Prettier)
+npm run lint:all
 
-### 2. Servicios en Railway
-| Servicio | Dockerfile | Healthcheck | Puerto |
-|---|---|---|---|
-| `api` (monolito) | `apps/monolito/Dockerfile` | `/health` | 3000 |
-| `auth` | `apps/auth-service/Dockerfile` | `/health` | 3002 |
-| `clientes` | `apps/clientes-service/Dockerfile` | `/health` | 3001 |
-| `cobranza` | `apps/cobranza-service/Dockerfile` | `/health` | 3005 |
-| `notificaciones` | `apps/notificaciones-service/Dockerfile` | `/notificaciones` | 3000 |
+# Build todos los workspaces
+npm run build:all
+
+# Tests unitarios (Vitest)
+npm run test:unit           # todos
+npm run test:auth
+npm run test:clientes
+npm run test:cobranza
+npm run test:notificaciones
+npm run test:gateway
+
+# Tests e2e (requieren DB migrada en puerto 5435)
+npm run test:e2e            # monolito
+npm run test:e2e:auth
+npm run test:e2e:clientes
+npm run test:e2e:cobranza
+npm run test:e2e:gateway
+```
+
+> Los e2e usan bases aisladas (`*_e2e`). Ver `README.md` sección "Pruebas y base de datos" para migración manual.
+
+---
+
+## ☁️ Despliegue en Railway
+
+**6 servicios + RabbitMQ + PostgreSQL** (5 bases lógicas). Cada servicio tiene su `Dockerfile` con contexto raíz.
+
+| Servicio | Dockerfile | Healthcheck | Puerto Interno |
+|----------|------------|-------------|----------------|
 | `gateway` | `apps/gateway-service/Dockerfile` | `/health` | 3000 |
-| `rabbitmq` | imagen `rabbitmq:3.13-management-alpine` | — | 5672 |
-| `postgres` | servicio PostgreSQL de Railway | — | 5432 |
+| `auth` | `apps/auth-service/Dockerfile` | `/health` | 3000 (fijo 3002 en compose) |
+| `clientes` | `apps/clientes-service/Dockerfile` | `/health` | 3000 (fijo 3001) |
+| `cobranza` | `apps/cobranza-service/Dockerfile` | `/health` | 3000 (fijo 3005) |
+| `notificaciones` | `apps/notificaciones-service/Dockerfile` | `/notificaciones` | 3000 (fijo 3003) |
 
-### 3. Variables de entorno (sin secretos en el repo)
-- **api** (monolito - proxy temporal hasta M5 completo):
-  - `DATABASE_URL` (referencia al Postgres de Railway, base `cobranza`)
-  - `JWT_SECRET` (≥32 caracteres; el **mismo** que en auth)
-  - `JWT_EXPIRES_IN=1h`
-  - `AUTH_SERVICE_URL=http://auth.railway.internal:3002` (red privada; fija `PORT=3002` en auth)
-  - `CLIENTES_SERVICE_URL=http://clientes.railway.internal:3001` (red privada)
-  - `COBRANZA_SERVICE_URL=http://cobranza.railway.internal:3005` (red privada)
-  - `NOTIFICACIONES_SERVICE_URL=http://notificaciones.railway.internal:3003` (red privada)
-  - `INTERNO_TOKEN` (el mismo que en clientes/cobranza; protege las rutas `/interno`)
-  - `RABBITMQ_URL` (referencia al RabbitMQ, p.ej. `amqp://usuario:clave@host:5672`)
-  - `PORT` la inyecta Railway (no la configures)
-- **auth**:
-  - `DATABASE_URL` (misma instancia, base lógica `auth`; crea la BD y apunta la URL a ella)
-  - `JWT_SECRET` (el mismo que api)
-  - `JWT_EXPIRES_IN=1h`
-  - `PORT=3002` (fijo, para que `AUTH_SERVICE_URL` sea predecible)
-  - `ADMIN_CORREO`, `ADMIN_PASSWORD`, `ADMIN_NOMBRE` (siembra idempotente del primer admin)
-- **clientes**:
-  - `DATABASE_URL` (misma instancia, base lógica `clientes`)
-  - `JWT_SECRET` (el mismo que api)
-  - `INTERNO_TOKEN` (el mismo que api)
-  - `RABBITMQ_URL` (publica los eventos de contrato)
-  - `PORT=3001` (fijo, para que `CLIENTES_SERVICE_URL` sea predecible)
-- **cobranza**:
-  - `DATABASE_URL` (misma instancia, base lógica `cobranza_svc`)
-  - `JWT_SECRET` (el mismo que api)
-  - `INTERNO_TOKEN` (el mismo que api)
-  - `RABBITMQ_URL` (consume eventos de contrato de clientes-service)
-  - `CLIENTES_SERVICE_URL=http://clientes.railway.internal:3001` (para validaciones)
-  - `PORT=3005` (fijo, para que `COBRANZA_SERVICE_URL` sea predecible)
-- **notificaciones**:
-  - `DATABASE_URL` (misma instancia, base lógica `notificaciones`)
-  - `RABBITMQ_URL` (referencia al RabbitMQ)
-  - `PORT` la inyecta Railway (no la configures)
-- **gateway** (M5 - punto de entrada único):
-  - `DATABASE_URL` (misma instancia, base lógica `gateway` - solo health check)
-  - `JWT_SECRET` (el mismo que api)
-  - `JWT_EXPIRES_IN=1h`
-  - `AUTH_SERVICE_URL=http://auth.railway.internal:3002`
-  - `CLIENTES_SERVICE_URL=http://clientes.railway.internal:3001`
-  - `COBRANZA_SERVICE_URL=http://cobranza.railway.internal:3005`
-  - `NOTIFICACIONES_SERVICE_URL=http://notificaciones.railway.internal:3003`
-  - `INTERNO_TOKEN` (el mismo que api)
-  - `PORT=3000` (fijo, para que `GATEWAY_URL` sea predecible)
-- **rabbitmq**:
-  - `RABBITMQ_DEFAULT_USER`, `RABBITMQ_DEFAULT_PASS` (usuario/clave para la URL AMQP)
+**Config clave en Railway:**
+- **Builder:** Dockerfile (contexto raíz del repo)
+- **Healthcheck Path:** según tabla
+- **Variables:** ver `.env.example` + [`DEPLOY-RAILWAY.md`](DEPLOY-RAILWAY.md)
+- **Dominio público:** solo en `gateway`; resto internos
+- **Réplicas:** 1 (cron jobs y consumidores no son multi-réplica)
 
-### 4. Config de cada servicio
-- Builder:
-  - `api`: **Dockerfile** (`apps/monolito/Dockerfile`, contexto raíz) o **Railpack** (raíz del repo).
-  - `auth`: **Dockerfile** (`apps/auth-service/Dockerfile`, contexto raíz).
-  - `clientes`: **Dockerfile** (`apps/clientes-service/Dockerfile`, contexto raíz).
-  - `cobranza`: **Dockerfile** (`apps/cobranza-service/Dockerfile`, contexto raíz).
-  - `notificaciones`: **Dockerfile** (`apps/notificaciones-service/Dockerfile`, contexto raíz).
-  - `gateway`: **Dockerfile** (`apps/gateway-service/Dockerfile`, contexto raíz).
-- Build Command / Start Command: los del `package.json` (no los sobreescribas en el dashboard).
-- Healthcheck Path: según la tabla
-- Región: US West; Réplicas: 1 (la generación de cobros y los consumidores no son multi-réplica)
-- Restart: On Failure
-- Dominio público: **Generate Domain** (solo en `gateway`; `api`, `auth`, `clientes`, `cobranza` y `notificaciones` quedan internos)
+> **Ver guía completa:** [`DEPLOY-RAILWAY.md`](DEPLOY-RAILWAY.md)
 
-### 5. Verificación
-```bash
-curl https://<dominio-gateway>/health              # -> {"status":"ok", "service":"gateway"}
-curl -X POST https://<dominio-gateway>/auth/login \
-  -H 'content-type: application/json' \
-  -d '{"correo":"admin@ejemplo.pe","contrasena":"..."}'   # -> {"access_token":"<jwt>"}
-curl https://<dominio-gateway>/auth/perfil -H "Authorization: Bearer <jwt>"  # -> {id, rol, correo}
-curl https://<dominio-gateway>/planes -H "Authorization: Bearer <jwt>"       # -> lista de planes
-curl https://<dominio-gateway>/cobros/resumen -H "Authorization: Bearer <jwt>" # -> resumen cobros
-# Generar cobro vía gateway y ver el recordatorio en la BD notificaciones
+---
+
+## 📁 Estructura del Monorepo
+
+```
+cobranza-isp/
+├── apps/
+│   ├── gateway-service/      # Entry point, JWT, routing
+│   ├── auth-service/         # Users, login, roles, JWT
+│   ├── clientes-service/     # Plans, clients, contracts
+│   ├── cobranza-service/     # Charges, payments, reminders
+│   ├── notificaciones-service/ # Email/S3/SES, RabbitMQ consumer
+│   └── monolito/             # Legacy proxy (M5 deprecated)
+├── packages/                 # Shared libs (@cobranza/*)
+├── scripts/
+│   └── demo-aws/             # M8 Demo: levantar, panel, verificar...
+├── docker-compose.yml        # Base stack (6 svc + DB + RabbitMQ)
+├── docker-compose.demo.yml   # Overlay: AWS Emulator + DEMO_AWS
+├── .env.example              # Documented env vars
+├── .nvmrc                    # Node 22
+├── package.json              # Workspaces + root scripts
+├── prisma.config.ts          # Prisma 7.10 config
+└── docs/
+    ├── URLS-Y-ACCESOS.md     # All URLs, ports, cURL, credentials
+    ├── GUIA-SETUP-COLEGA.md  # Setup guide for team members
+    ├── DEMO-AWS.md           # M8 Demo technical details
+    ├── DEPLOY-RAILWAY.md     # Railway deployment guide
+    └── PLAN-REV2.md          # Microservices architecture (M0-M8)
 ```
 
-### Respaldos y restauración (RPO/RTO)
-Railway ofrece respaldos limitados frente a RDS. **Pendiente**: documentar y **probar una
-restauración** (un respaldo nunca restaurado no cuenta). Verificar en la documentación oficial
-de Railway y registrar la prueba en `BUILD-LOG.md` antes de producción.
+---
 
-## Estado
-Ver `AGENTS.md` (convenciones y decisiones) y la lista de avance allí.
+## 🛠 Scripts de Demo (M8)
+
+| Script | Propósito |
+|--------|-----------|
+| `./scripts/demo-aws/levantar.sh` | **Todo-en-uno**: build + up + aprovisionar + flujo + verificar |
+| `./scripts/demo-aws/detener.sh` | Para stack sin borrar volúmenes |
+| `./scripts/demo-aws/panel.sh` | **Panel visual** en `http://127.0.0.1:8090` |
+| `./scripts/demo-aws/aprovisionar.mjs` | Crea bucket S3, identidades SES, secreto |
+| `./scripts/demo-aws/flujo-demo.mjs` | Flujo: plan → cliente → contrato → cobros → pago → recordatorios |
+| `./scripts/demo-aws/verificar.mjs` | Lista evidencia: S3 objects, SES identities, Secrets Manager |
+
+---
+
+## ⚙️ Variables de Entorno Clave
+
+| Variable | Default (Demo) | Descripción |
+|----------|----------------|-------------|
+| `JWT_SECRET` | `demo_jwt_secret_para_emulador_de_32_caracteres` | Firma tokens (≥32 chars) |
+| `INTERNO_TOKEN` | `demo_interno_token_para_emulador_32_caracteres` | Auth servicio-a-servicio |
+| `ADMIN_CORREO` | `admin@netandes.pe` | Seed admin |
+| `ADMIN_PASSWORD` | `DemoNetAndes_2026` | Seed admin |
+| `DEMO_AWS` | `true` | Activa AWS Emulator en notificaciones |
+| `GATEWAY_PORT` | `3000` | Puerto host (usa 3100 si 3000 ocupado) |
+| `COMPOSE_PROJECT_NAME` | `cobranza-isp` | Prefijo contenedores/redes/volúmenes |
+
+> **No comitees `.env` real.** Solo `.env.example`. Los scripts inyectan fallbacks seguros.
+
+---
+
+## 🔧 Troubleshooting Rápido
+
+| Síntoma | Solución |
+|---------|----------|
+| Puerto 3000/3100 ocupado | Gateway usa 3100 auto; `lsof -ti:3000 \| xargs kill` |
+| `ECONNREFUSED` health check | `docker ps` → esperar `healthy`; `docker logs <svc>` |
+| `prisma: not found` | `npm ci` en raíz |
+| Certificado AWS no confiable | Scripts/panel configuran `NODE_EXTRA_CA_CERTS` auto |
+| Panel 8090 no carga | `./scripts/demo-aws/panel.sh` en foreground para ver logs |
+| RabbitMQ UI no abre | Verificar puerto 15672 en `docker ps` |
+
+---
+
+## 🌿 Flujo de Trabajo Git
+
+```bash
+# 1. Base siempre dev
+git checkout dev && git pull origin dev
+
+# 2. Rama de trabajo (Conventional Commits)
+git checkout -b feature/mi-tarea   # fix/, bug/, chore/
+
+# 3. Trabajar → Test → Commit
+git add .
+git commit -m "feat(cobranza): agregar reporte mensual"
+
+# 4. Push + PR → dev
+git push origin feature/mi-tarea
+# PR en GitHub → review → merge a dev
+
+# 5. dev → main solo via release tags (CI/CD)
+```
+
+**Reglas:** `main` protegido, merges solo desde `dev` vía PR aprobado. Commits: `feat:`, `fix:`, `chore:`, `docs:`, `refactor:`, `test:`.
+
+---
+
+## 📚 Documentación Relacionada
+
+| Archivo | Descripción |
+|---------|-------------|
+| [`docs/URLS-Y-ACCESOS.md`](docs/URLS-Y-ACCESOS.md) | **Todas las URLs, puertos, credenciales, cURL de prueba** |
+| [`docs/GUIA-SETUP-COLEGA.md`](docs/GUIA-SETUP-COLEGA.md) | **Setup paso a paso para nuevos integrantes** |
+| [`DEMO-AWS.md`](DEMO-AWS.md) | Detalle técnico M8: emulador, limitaciones, troubleshooting |
+| [`DEPLOY-RAILWAY.md`](DEPLOY-RAILWAY.md) | Despliegue producción en Railway |
+| [`PLAN-REV2.md`](PLAN-REV2.md) | Arquitectura microservicios fases M0–M8 |
+| [`AGENTS.md`](AGENTS.md) | Reglas de ingeniería, convenciones, decisiones |
+
+---
+
+## 📄 Licencia
+
+MIT License — Libre uso, modificación y distribución. Ver [`LICENSE`](LICENSE) si existe.
+
+---
+
+> **NetAndes Telecom** — Sistema de cobranza ISP | M8 Demo Ready | `dev` branch
