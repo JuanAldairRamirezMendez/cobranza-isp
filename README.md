@@ -19,6 +19,23 @@ curl localhost:3000/health  # -> {"status":"ok"}
 `docker/init-db.sql` crea las bases de los servicios **solo con el volumen vacío**; si ya
 tenías datos, créalas a mano (ver el propio script).
 
+## Demo local con AWS Emulator (M8)
+
+Para mostrar el sistema "como si estuviera desplegado" sin una cuenta de AWS:
+
+```bash
+./scripts/demo-aws/levantar.sh
+```
+
+Levanta un **AWS Emulator** local (`https://127.0.0.1:9297`), aprovisiona S3, SES y
+Secrets Manager, arranca el stack y ejecuta el flujo completo: login, plan, cliente,
+contrato, cobro, pago y recordatorio por correo. La evidencia queda en S3
+(`comprobantes/pago-*.json` y `correos/recordatorio-*.json`).
+
+La integración está acotada a `notificaciones-service` y solo se activa con `DEMO_AWS=true`.
+PostgreSQL y RabbitMQ siguen siendo reales. Guía completa, límites y solución de problemas
+en [`DEMO-AWS.md`](DEMO-AWS.md).
+
 ## Desarrollo sin Docker
 ```bash
 npm install
