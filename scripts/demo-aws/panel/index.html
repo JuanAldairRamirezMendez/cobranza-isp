@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NetAndes Telecom — Panel de Demo AWS Emulator</title>
+  <style>
+    :root {
+      --bg: #16191f;
+      --panel: #232f3e;
+      --border: #485768;
+      --text: #ffffff;
+      --muted: #aab7b8;
+      --accent: #ff9900;
+      --ok: #1d8102;
+      --warn: #ff9900;
+      --err: #d13212;
+      --code-bg: #0f141a;
+      --nav-bg: #131f24;
+      --link: #0073bb;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Amazon Ember', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    
+    /* AWS Console Header */
+    .aws-header { background: var(--nav-bg); border-bottom: 2px solid var(--accent); display: flex; justify-content: space-between; align-items: center; padding: 0 20px; height: 50px; position: sticky; top: 0; z-index: 100; }
+    .aws-logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; color: #fff; }
+    .aws-logo span { color: var(--accent); }
+    .aws-meta { display: flex; gap: 16px; align-items: center; font-size: 0.85rem; color: var(--muted); }
+    
+    .header { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; border-bottom: 1px solid var(--border); background: var(--panel); }
+    .header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .header .status { display: flex; gap: 12px; align-items: center; font-size: 0.85rem; color: var(--muted); }
+    
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.ok { background: #3ab795; }
+    .dot.err { background: #d13212; }
+    .dot.warn { background: #ff9900; }
+    
+    main { padding: 24px; max-width: 1400px; margin: 0 auto; }
+    .grid { display: grid; gap: 16px; }
+    .grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+    .grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+    @media (max-width: 1000px) { .grid.cols-2, .grid.cols-3 { grid-template-columns: 1fr; } }
+    
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.3); }
+    .card h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .card h2 .badge { font-size: 0.7rem; padding: 2px 6px; border-radius: 2px; background: #37475a; color: var(--muted); }
+    .card h2 .badge.ok { background: rgba(29,129,2,0.3); color: #73bc57; }
+    .card h2 .badge.err { background: rgba(209,50,18,0.3); color: #ff6b6b; }
+    .card h2 .badge.warn { background: rgba(255,153,0,0.3); color: var(--accent); }
+    
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; background: rgba(0,0,0,0.2); }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,153,0,0.05); }
+    
+    .status-badge { display: inline-block; padding: 2px 8px; border-radius: 2px; font-size: 0.75rem; font-weight: 600; }
+    .status-badge.ok { background: rgba(29,129,2,0.3); color: #73bc57; border: 1px solid #1d8102; }
+    .status-badge.err { background: rgba(209,50,18,0.3); color: #ff6b6b; border: 1px solid #d13212; }
+    .status-badge.warn { background: rgba(255,153,0,0.3); color: var(--accent); border: 1px solid var(--accent); }
+    .status-badge.muted { background: #37475a; color: var(--muted); }
+    
+    .mono { font-family: 'Amazon Ember Mono', ui-monospace, monospace; font-size: 0.8rem; }
+    .json-view { background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 12px; max-height: 250px; overflow: auto; font-family: monospace; font-size: 0.75rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word; color: #d4d4d4; }
+    .json-key { color: #9cdcfe; }
+    .json-string { color: #ce9178; }
+    .json-number { color: #b5cea8; }
+    .json-bool { color: #569cd6; }
+    .json-null { color: #569cd6; }
+    
+    .aws-btn { background: var(--accent); color: #000; border: none; padding: 6px 12px; border-radius: 2px; cursor: pointer; font-weight: 700; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 6px; }
+    .aws-btn:hover { background: #ec8b00; }
+    .aws-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    
+    .spinner { width: 12px; height: 12px; border: 2px solid #000; border-top-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; display: none; }
+    .aws-btn.loading .spinner { display: inline-block; }
+    .aws-btn.loading .btn-text { opacity: 0.7; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    
+    .empty { color: var(--muted); font-style: italic; text-align: center; padding: 20px; }
+    .error-msg { color: #ff6b6b; font-size: 0.85rem; padding: 8px; background: rgba(209,50,18,0.2); border-radius: 2px; border: 1px solid #d13212; }
+    .footer-note { margin-top: 24px; padding: 12px; background: rgba(255,153,0,0.1); border: 1px solid rgba(255,153,0,0.3); border-radius: 4px; font-size: 0.8rem; color: #f0f6fc; }
+  </style>
+</head>
+<body>
+  <div class="aws-header">
+    <div class="aws-logo">
+      <span>AWS</span> Management Console <span style="font-size: 0.75rem; background: #ff9900; color: #000; padding: 2px 6px; border-radius: 2px; font-weight: bold;">EMULATOR (us-east-1)</span>
+    </div>
+    <div class="aws-meta">
+      <span>NetAndes Telecom Demo</span>
+      <span>|</span>
+      <span>Actualizado: <strong id="lastUpdated" class="mono">—</strong></span>
+      <button class="aws-btn" id="refreshBtn" title="Actualizar ahora">
+        <span class="spinner"></span>
+        <span class="btn-text">Actualizar</span>
+      </button>
+    </div>
+  </div>
+
+  <header class="header">
+    <h1>Servicios de la Demo <span class="mono">Gateway & Containers</span></h1>
+    <div class="status">
+      <span>Gateway:</span>
+      <span id="gatewayStatus" class="dot"></span>
+      <span id="gatewayLabel">cargando…</span>
+      <span>|</span>
+      <span>AWS Emulator:</span>
+      <span id="emulatorStatus" class="dot"></span>
+      <span id="emulatorLabel">cargando…</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="grid cols-2" id="serviciosSection">
+      <article class="card">
+        <h2>Servicios (Docker Compose) <span id="serviciosBadge" class="badge"></span></h2>
+        <table>
+          <thead><tr><th>Servicio</th><th>Estado</th><th>Salud</th><th>Puertos</th></tr></thead>
+          <tbody id="serviciosBody"></tbody>
+        </table>
+      </article>
+
+      <article class="card">
+        <h2>Gateway Health <span id="gatewayBadge" class="badge"></span></h2>
+        <div id="gatewayHealth" class="json-view">Cargando…</div>
+      </article>
+    </section>
+
+    <section class="grid cols-3" id="awsSection">
+      <article class="card">
+        <h2>S3 Buckets <span id="s3Badge" class="badge"></span></h2>
+        <div id="s3Content"></div>
+      </article>
+
+      <article class="card">
+        <h2>SES Identidades <span id="sesBadge" class="badge"></span></h2>
+        <div id="sesContent"></div>
+      </article>
+
+      <article class="card">
+        <h2>Secrets Manager <span id="secretsBadge" class="badge"></span></h2>
+        <div id="secretsContent"></div>
+      </article>
+    </section>
+
+    <section class="grid cols-2" id="objetosSection" style="display:none;">
+      <article class="card" style="grid-column: 1 / -1;">
+        <h2>Objetos S3 (últimos 50) <span id="objetosBadge" class="badge"></span></h2>
+        <table>
+          <thead><tr><th>Bucket</th><th>Clave</th><th>Tamaño</th><th>Modificado</th><th>Acción</th></tr></thead>
+          <tbody id="objetosBody"></tbody>
+        </table>
+      </article>
+    </section>
+
+    <div class="footer-note">
+      <strong>Nota:</strong> Este panel solo lee el estado del emulador y los contenedores. El AWS Emulator no tiene consola web propia; las APIs requieren firma SigV4, que este panel hace del lado servidor. PostgreSQL y RabbitMQ son reales. No se modifica ningún dato.
+    </div>
+  </main>
+
+  <script>
+    const API = '/api/estado';
+    const REFRESH_MS = 3000;
+
+    const $ = (sel) => document.querySelector(sel);
+    const $$ = (sel) => document.querySelectorAll(sel);
+
+    function formatearFecha(fecha) {
+      if (!fecha) return '—';
+      const d = new Date(fecha);
+      return d.toLocaleString('es-PE', { hour12: false });
+    }
+
+    function badge(texto, tipo) {
+      const el = document.createElement('span');
+      el.className = `status-badge ${tipo}`;
+      el.textContent = texto;
+      return el;
+    }
+
+    function safeReplace(selector, newEl) {
+      const old = document.querySelector(selector);
+      if (old && old.parentNode) {
+        old.parentNode.replaceChild(newEl, old);
+      }
+    }
+
+    function safeInnerHTML(selector, html) {
+      const el = document.querySelector(selector);
+      if (el) el.innerHTML = html;
+    }
+
+    function safeClassName(selector, className) {
+      const el = document.querySelector(selector);
+      if (el) el.className = className;
+    }
+
+    function safeTextContent(selector, text) {
+      const el = document.querySelector(selector);
+      if (el) el.textContent = text;
+    }
+
+    function renderJSON(obj) {
+      if (obj === null) return '<span class="json-null">null</span>';
+      if (obj === undefined) return '<span class="json-null">undefined</span>';
+      const tipo = typeof obj;
+      if (tipo === 'string') return `<span class="json-string">"${escapeHtml(obj)}"</span>`;
+      if (tipo === 'number') return `<span class="json-number">${obj}</span>`;
+      if (tipo === 'boolean') return `<span class="json-bool">${obj}</span>`;
+      if (Array.isArray(obj)) {
+        if (obj.length === 0) return '[]';
+        return '[\n' + obj.map((v, i) => '  ' + renderJSON(v) + (i < obj.length - 1 ? ',' : '')).join('\n') + '\n]';
+      }
+      const keys = Object.keys(obj);
+      if (keys.length === 0) return '{}';
+      return '{\n' + keys.map((k, i) => `  <span class="json-key">"${escapeHtml(k)}"</span>: ${renderJSON(obj[k])}${i < keys.length - 1 ? ',' : ''}`).join('\n') + '\n}';
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function setDot(el, ok) {
+      el.classList.toggle('ok', ok);
+      el.classList.toggle('err', !ok);
+      el.classList.toggle('warn', ok === null);
+    }
+
+    function actualizarUI(data) {
+      const ahora = new Date();
+      safeTextContent('#lastUpdated', ahora.toLocaleTimeString('es-PE', { hour12: false }));
+
+      // Servicios
+      const servicios = data.docker ?? [];
+      const todosEncontrados = servicios.every(s => s.encontrado);
+      const todosSaludables = servicios.filter(s => s.encontrado).every(s => s.salud === 'healthy' || s.salud === null);
+      safeReplace('#serviciosBadge', badge(todosEncontrados ? (todosSaludables ? 'Todos OK' : 'Algunos starting') : 'Faltan servicios', todosEncontrados && todosSaludables ? 'ok' : 'warn'));
+
+      safeInnerHTML('#serviciosBody', servicios.map(s => `
+        <tr>
+          <td class="mono">${escapeHtml(s.nombre)}</td>
+          <td>${s.encontrado ? badge(s.estado.includes('Up') ? 'Up' : 'Down', s.estado.includes('Up') ? 'ok' : 'err').outerHTML : badge('No encontrado', 'err').outerHTML}</td>
+          <td>${s.salud ? badge(s.salud === 'healthy' ? 'Healthy' : s.salud === 'unhealthy' ? 'Unhealthy' : 'Starting', s.salud === 'healthy' ? 'ok' : s.salud === 'unhealthy' ? 'err' : 'warn').outerHTML : '—'}</td>
+          <td class="mono">${escapeHtml(s.puertos || '—')}</td>
+        </tr>
+      `).join(''));
+
+      // Gateway
+      const gw = data.gateway ?? {};
+      const gwDot = document.querySelector('#gatewayStatus');
+      if (gwDot) {
+        gwDot.classList.toggle('ok', gw.ok);
+        gwDot.classList.toggle('err', !gw.ok);
+        gwDot.classList.toggle('warn', gw.ok === null);
+      }
+      safeTextContent('#gatewayLabel', gw.ok ? 'OK' : (gw.error ? 'Error' : `HTTP ${gw.status}`));
+      safeReplace('#gatewayBadge', badge(gw.ok ? 'OK' : 'Error', gw.ok ? 'ok' : 'err'));
+      safeInnerHTML('#gatewayHealth', renderJSON(gw));
+
+      // Emulador dot general
+      const aws = data.aws ?? {};
+      const awsError = aws.error;
+      const emuDot = document.querySelector('#emulatorStatus');
+      if (emuDot) {
+        emuDot.classList.toggle('ok', !awsError);
+        emuDot.classList.toggle('err', !!awsError);
+      }
+      safeTextContent('#emulatorLabel', awsError ? 'Error AWS' : 'OK');
+
+      // S3
+      if (awsError) {
+        safeReplace('#s3Badge', badge('Error', 'err'));
+        safeInnerHTML('#s3Content', `<div class="error-msg">${escapeHtml(awsError)}</div>`);
+        safeReplace('#sesBadge', badge('Error', 'err'));
+        safeInnerHTML('#sesContent', `<div class="error-msg">${escapeHtml(awsError)}</div>`);
+        safeReplace('#secretsBadge', badge('Error', 'err'));
+        safeInnerHTML('#secretsContent', `<div class="error-msg">${escapeHtml(awsError)}</div>`);
+        const objSec = document.querySelector('#objetosSection');
+        if (objSec) objSec.style.display = 'none';
+      } else {
+        const buckets = aws.buckets ?? [];
+        safeReplace('#s3Badge', badge(buckets.length ? `${buckets.length} bucket(s)` : 'Sin buckets', buckets.length ? 'ok' : 'muted'));
+        safeInnerHTML('#s3Content', buckets.length
+          ? buckets.map(b => `<div class="mono" style="margin:4px 0;">🪣 ${escapeHtml(b)}</div>`).join('')
+          : '<div class="empty">No hay buckets</div>');
+
+        const identidades = aws.identidades ?? [];
+        safeReplace('#sesBadge', badge(identidades.length ? `${identidades.length} identidad(es)` : 'Sin identidades', identidades.length ? 'ok' : 'muted'));
+        safeInnerHTML('#sesContent', identidades.length
+          ? identidades.map(i => `<div style="margin:4px 0;"><span class="mono">${escapeHtml(i.identidad)}</span> ${badge(i.verificada ? 'Verificada' : i.estado, i.verificada ? 'ok' : 'warn').outerHTML}</div>`).join('')
+          : '<div class="empty">No hay identidades SES</div>');
+
+        const secreto = aws.secreto;
+        safeReplace('#secretsBadge', badge(secreto ? 'Configurado' : 'No encontrado', secreto ? 'ok' : 'warn'));
+        safeInnerHTML('#secretsContent', secreto
+          ? `<div class="json-view">${renderJSON(secreto)}</div>`
+          : '<div class="empty">Secreto no encontrado</div>');
+
+        const objetos = aws.objetos ?? [];
+        const objSec = document.querySelector('#objetosSection');
+        if (objetos.length) {
+          if (objSec) objSec.style.display = 'block';
+          safeReplace('#objetosBadge', badge(`${objetos.length} objeto(s)`, 'ok'));
+          safeInnerHTML('#objetosBody', objetos.map(o => `
+            <tr>
+              <td class="mono">${escapeHtml(o.bucket)}</td>
+              <td class="mono">${escapeHtml(o.key)}</td>
+              <td>${o.size} bytes</td>
+              <td>${formatearFecha(o.lastModified)}</td>
+              <td><button class="aws-btn" style="padding:2px 6px;font-size:0.7rem;" onclick="verObjeto('${escapeHtml(o.bucket)}','${escapeHtml(o.key)}')">Ver detalles</button></td>
+            </tr>
+          `).join(''));
+        } else {
+          if (objSec) objSec.style.display = 'none';
+        }
+      }
+    }
+
+    async function verObjeto(bucket, key) {
+      // Reutilizar el cache actual o fetch directo
+      try {
+        const res = await fetch(`${API}?force=1`);
+        const data = await res.json();
+        const obj = data.aws?.objetos?.find(o => o.bucket === bucket && o.key === key);
+        if (obj) {
+          // Para ver el contenido, haríamos un GET al emulador, pero por simplicidad mostramos metadata
+          alert(`Bucket: ${bucket}\nClave: ${key}\nTamaño: ${obj.size} bytes\nModificado: ${formatearFecha(obj.lastModified)}\n\nPara ver el contenido completo, usa el script verificar.mjs o AWS CLI.`);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    let refreshTimer = null;
+
+    async function cargar(force = false) {
+      const btn = document.querySelector('#refreshBtn');
+      if (btn) {
+        btn.classList.add('loading');
+        btn.disabled = true;
+      }
+      try {
+        const url = force ? `${API}/refresh` : API;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        actualizarUI(data);
+      } catch (e) {
+        console.error('Error cargando estado:', e);
+        safeClassName('#gatewayStatus', 'dot err');
+        safeTextContent('#gatewayLabel', 'Error de red');
+        safeClassName('#emulatorStatus', 'dot err');
+        safeTextContent('#emulatorLabel', 'Error de red');
+      } finally {
+        if (btn) {
+          btn.classList.remove('loading');
+          btn.disabled = false;
+        }
+      }
+    }
+
+    function iniciarAutoRefresh() {
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => cargar(false), REFRESH_MS);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      const btn = document.querySelector('#refreshBtn');
+      if (btn) {
+        btn.addEventListener('click', () => cargar(true));
+      }
+      // Carga inicial
+      cargar(false).then(iniciarAutoRefresh);
+    });
+
+    // Manejo de visibilidad para no consumir recursos en segundo plano
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        clearInterval(refreshTimer);
+        refreshTimer = null;
+      } else if (!refreshTimer) {
+        cargar(false).then(iniciarAutoRefresh);
+      }
+    });
+  </script>
+</body>
+</html>
