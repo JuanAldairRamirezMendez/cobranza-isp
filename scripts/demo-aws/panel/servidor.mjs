@@ -105,7 +105,7 @@ async function obtenerEstadoDocker() {
       ...s,
       ...mapa.get(s.nombre),
       encontrado: mapa.has(s.nombre),
-    }));
+    })).sort((a, b) => a.nombre.localeCompare(b.nombre));
   } catch (e) {
     return SERVICIOS_ESPERADOS.map((s) => ({ ...s, encontrado: false, error: e.message }));
   }
@@ -179,6 +179,8 @@ async function obtenerEstadoAWS() {
         // bucket sin permisos o vacío
       }
     }
+    // Ordenar objetos por fecha descendente (más reciente primero)
+    resultado.objetos.sort((a, b) => new Date(b.lastModified) - new Date(a.lastModified));
   } catch (e) {
     resultado.error = `S3: ${e.message}`;
   }
