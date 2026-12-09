@@ -84,7 +84,6 @@ Puerto publicado: **3100** (si 3000 estaba ocupado). Enruta a todos los microser
 | `clientes-service` | 3001 | 3005 | `http://127.0.0.1:3005/health` |
 | `cobranza-service` | 3005 | 3006 | `http://127.0.0.1:3006/health` |
 | `notificaciones-service` | 3003 | 3003 | `http://127.0.0.1:3003/health` |
-| `monolito` (legacy) | 3000 | — | No expuesto en M8 |
 
 ---
 

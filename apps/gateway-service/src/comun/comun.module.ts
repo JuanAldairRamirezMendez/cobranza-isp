@@ -1,10 +1,11 @@
-/* Copyright NetAndes Telecom 2026 — Gateway Comun Module */
+/* Copyright NetAndes Telecom 2026 — Módulo Común del Gateway */
 
-import { Module, Global } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ProxyHttpService } from './proxy-http.service.js';
+import { ConfigModule } from '../config/config.module.js';
 
-@Global()
 @Module({
+  imports: [ConfigModule],
   providers: [ProxyHttpService],
   exports: [ProxyHttpService],
 })

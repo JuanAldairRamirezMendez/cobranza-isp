@@ -27,6 +27,9 @@ export class ConfigService {
     this.config['COBRANZA_SERVICE_URL'] = process.env.COBRANZA_SERVICE_URL || 'http://127.0.0.1:3005';
     this.config['NOTIFICACIONES_SERVICE_URL'] = process.env.NOTIFICACIONES_SERVICE_URL || 'http://127.0.0.1:3003';
 
+    // Correlation-ID: valor por defecto para el gateway
+    this.config['CORRELATION_ID'] = process.env.CORRELATION_ID || 'gateway-default-corr';
+
     // Token interno para rutas /interno entre servicios
     const tokenInterno = process.env.INTERNO_TOKEN;
     if (!esTest && (!tokenInterno || tokenInterno.length < 32)) {

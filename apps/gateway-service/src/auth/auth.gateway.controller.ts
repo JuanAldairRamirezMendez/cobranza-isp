@@ -8,10 +8,12 @@ import {
   Post,
   Headers,
   Inject,
+  Req,
 } from '@nestjs/common';
 import { ProxyHttpService } from '../comun/proxy-http.service.js';
 import { Public } from '../auth/public.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
+import type { Request } from 'express';
 
 const BASE = 'AUTH_SERVICE_URL';
 
@@ -25,26 +27,35 @@ export class AuthGatewayController {
   async login(
     @Body() cuerpo: { correo: string; contrasena: string },
     @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
   ) {
     return this.proxy.solicitar(BASE, '/auth/login', {
       method: 'POST',
       body: cuerpo,
       autorizacion,
+      correlationId: req?.correlationId,
     });
   }
 
   @Get('perfil')
-  async obtenerPerfil(@Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, '/auth/perfil', { autorizacion });
+  async obtenerPerfil(
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
+    return this.proxy.solicitar(BASE, '/auth/perfil', { autorizacion, correlationId: req?.correlationId });
   }
 
   @Public()
   @Post('refresh')
   @HttpCode(200)
-  async refrescar(@Headers('authorization') autorizacion?: string) {
+  async refrescar(
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
     return this.proxy.solicitar(BASE, '/auth/refresh', {
       method: 'POST',
       autorizacion,
+      correlationId: req?.correlationId,
     });
   }
 }
@@ -55,8 +66,11 @@ export class RolesGatewayController {
 
   @Roles('ADMIN')
   @Get()
-  async listar(@Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, '/roles', { autorizacion });
+  async listar(
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
+    return this.proxy.solicitar(BASE, '/roles', { autorizacion, correlationId: req?.correlationId });
   }
 
   @Roles('ADMIN')
@@ -65,11 +79,13 @@ export class RolesGatewayController {
   async crear(
     @Body() cuerpo: { nombre: string; descripcion?: string },
     @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
   ) {
     return this.proxy.solicitar(BASE, '/roles', {
       method: 'POST',
       body: cuerpo,
       autorizacion,
+      correlationId: req?.correlationId,
     });
   }
 }

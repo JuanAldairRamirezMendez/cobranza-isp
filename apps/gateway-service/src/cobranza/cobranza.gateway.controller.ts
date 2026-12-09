@@ -10,9 +10,11 @@ import {
   Query,
   Headers,
   Inject,
+  Req,
 } from '@nestjs/common';
 import { ProxyHttpService } from '../comun/proxy-http.service.js';
 import { Roles } from '../auth/roles.decorator.js';
+import type { Request } from 'express';
 
 const BASE = 'COBRANZA_SERVICE_URL';
 
@@ -26,33 +28,47 @@ export class CobrosGatewayController {
   async generar(
     @Body() cuerpo: { periodo: string },
     @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
   ) {
     return this.proxy.solicitar(BASE, '/cobros/generar', {
       method: 'POST',
       body: cuerpo,
       autorizacion,
+      correlationId: req?.correlationId,
     });
   }
 
   @Get()
-  async listar(@Query('page') page?: string, @Query('itemsPorPagina') itemsPorPagina?: string, @Headers('authorization') autorizacion?: string) {
+  async listar(
+    @Query('page') page?: string,
+    @Query('itemsPorPagina') itemsPorPagina?: string,
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
     const q = new URLSearchParams();
     if (page) q.set('page', page);
     if (itemsPorPagina) q.set('itemsPorPagina', itemsPorPagina);
     const queryStr = q.toString() ? `?${q}` : '';
-    return this.proxy.solicitar(BASE, `/cobros${queryStr}`, { autorizacion });
+    return this.proxy.solicitar(BASE, `/cobros${queryStr}`, { autorizacion, correlationId: req?.correlationId });
   }
 
   @Roles('ADMIN', 'COBRANZA')
   @Get('resumen')
-  async resumen(@Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, '/cobros/resumen', { autorizacion });
+  async resumen(
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
+    return this.proxy.solicitar(BASE, '/cobros/resumen', { autorizacion, correlationId: req?.correlationId });
   }
 
   @Roles('ADMIN', 'COBRANZA')
   @Get(':id')
-  async obtener(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/cobros/${id}`, { autorizacion });
+  async obtener(
+    @Param('id') id: string,
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
+    return this.proxy.solicitar(BASE, `/cobros/${id}`, { autorizacion, correlationId: req?.correlationId });
   }
 }
 
@@ -66,28 +82,39 @@ export class PagosGatewayController {
   async crear(
     @Body() cuerpo: { cobroId: number; monto: number; medioPago: string; referencia?: string },
     @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
   ) {
     return this.proxy.solicitar(BASE, '/pagos', {
       method: 'POST',
       body: cuerpo,
       autorizacion,
+      correlationId: req?.correlationId,
     });
   }
 
   @Roles('ADMIN', 'COBRANZA')
   @Get()
-  async listar(@Query('page') page?: string, @Query('itemsPorPagina') itemsPorPagina?: string, @Headers('authorization') autorizacion?: string) {
+  async listar(
+    @Query('page') page?: string,
+    @Query('itemsPorPagina') itemsPorPagina?: string,
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
     const q = new URLSearchParams();
     if (page) q.set('page', page);
     if (itemsPorPagina) q.set('itemsPorPagina', itemsPorPagina);
     const queryStr = q.toString() ? `?${q}` : '';
-    return this.proxy.solicitar(BASE, `/pagos${queryStr}`, { autorizacion });
+    return this.proxy.solicitar(BASE, `/pagos${queryStr}`, { autorizacion, correlationId: req?.correlationId });
   }
 
   @Roles('ADMIN', 'COBRANZA')
   @Get(':id')
-  async obtener(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/pagos/${id}`, { autorizacion });
+  async obtener(
+    @Param('id') id: string,
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
+    return this.proxy.solicitar(BASE, `/pagos/${id}`, { autorizacion, correlationId: req?.correlationId });
   }
 }
 
@@ -97,17 +124,26 @@ export class RecordatoriosGatewayController {
 
   @Roles('ADMIN', 'COBRANZA')
   @Get()
-  async listar(@Query('page') page?: string, @Query('itemsPorPagina') itemsPorPagina?: string, @Headers('authorization') autorizacion?: string) {
+  async listar(
+    @Query('page') page?: string,
+    @Query('itemsPorPagina') itemsPorPagina?: string,
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
     const q = new URLSearchParams();
     if (page) q.set('page', page);
     if (itemsPorPagina) q.set('itemsPorPagina', itemsPorPagina);
     const queryStr = q.toString() ? `?${q}` : '';
-    return this.proxy.solicitar(BASE, `/recordatorios${queryStr}`, { autorizacion });
+    return this.proxy.solicitar(BASE, `/recordatorios${queryStr}`, { autorizacion, correlationId: req?.correlationId });
   }
 
   @Roles('ADMIN', 'COBRANZA')
   @Get(':id')
-  async obtener(@Param('id') id: string, @Headers('authorization') autorizacion?: string) {
-    return this.proxy.solicitar(BASE, `/recordatorios/${id}`, { autorizacion });
+  async obtener(
+    @Param('id') id: string,
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
+    return this.proxy.solicitar(BASE, `/recordatorios/${id}`, { autorizacion, correlationId: req?.correlationId });
   }
 }

@@ -4,6 +4,7 @@ import { Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { ConfigModule } from './config/config.module.js';
 import { ComunModule } from './comun/comun.module.js';
+import { CorrelationIdMiddleware } from './comun/correlation-id.middleware.js';
 import { AuthModule } from './auth/auth.module.js';
 import { SaludModule } from './salud/salud.module.js';
 import { AuthGatewayController, RolesGatewayController } from './auth/auth.gateway.controller.js';
@@ -45,6 +46,9 @@ import { NotificacionesGatewayController } from './notificaciones/notificaciones
     PagosGatewayController,
     RecordatoriosGatewayController,
     NotificacionesGatewayController,
+  ],
+  providers: [
+    CorrelationIdMiddleware,
   ],
 })
 export class AppModule {}

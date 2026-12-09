@@ -4,8 +4,14 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY apps/gateway-service/package.json apps/gateway-service/package.json
+COPY packages/comun/package.json packages/comun/package.json
+COPY packages/comun/tsconfig.json packages/comun/tsconfig.json
+COPY packages/comun/src packages/comun/src
 
-RUN npm ci
+RUN npm install --legacy-peer-deps
+
+# Compilar @cobranza/comun primero
+RUN npm run build -w packages/comun
 
 COPY . .
 
@@ -20,6 +26,9 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/apps/gateway-service/dist ./dist
 COPY --from=build /app/apps/gateway-service/prisma ./prisma
 COPY --from=build /app/apps/gateway-service/prisma.config.ts ./prisma.config.ts
+# @cobranza/comun: copiar el paquete compilado para que el import ESM funcione en runtime
+COPY --from=build /app/packages/comun/dist ./packages/comun/dist
+COPY --from=build /app/packages/comun/package.json ./packages/comun/package.json
 
 EXPOSE 3000
 

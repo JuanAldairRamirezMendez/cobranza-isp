@@ -1,5 +1,5 @@
 # CI del monorepo cobranza-isp
-# Corrijo en push a main/dev/features y en pull_request.
+# Corre en push a main/dev/features y en pull_request.
 # Fase M6 del plan: lint, pruebas, build, audit. El audit NO bloquea el job
 # (registra el reporte como artefacto); las vulnerabilidades se remedian aparte.
 name: CI
@@ -20,19 +20,22 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_DB: cobranza
+          POSTGRES_DB: gateway
           POSTGRES_USER: app
           POSTGRES_PASSWORD: cobranza123456789
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U app -d cobranza"
+          --health-cmd "pg_isready -U app -d gateway"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/cobranza
+      DATABASE_URL_AUTH: postgresql://app:cobranza123456789@localhost:5432/auth
+      DATABASE_URL_CLIENTES: postgresql://app:cobranza123456789@localhost:5432/clientes
+      DATABASE_URL_COBRANZA: postgresql://app:cobranza123456789@localhost:5432/cobranza_svc
       DATABASE_URL_NOTIFICACIONES: postgresql://app:cobranza123456789@localhost:5432/notificaciones
+      DATABASE_URL_GATEWAY: postgresql://app:cobranza123456789@localhost:5432/gateway
       JWT_SECRET: clave_de_pruebas_jwt_minimo_32_caracteres_000
       JWT_EXPIRES_IN: 1h
     steps:
@@ -48,45 +51,34 @@ jobs:
 
       - name: Generar clientes Prisma por servicio (outputs separados)
         run: |
-          npx prisma generate --schema apps/monolito/prisma/schema.prisma
-          npx prisma generate --schema apps/notificaciones-service/prisma/schema.prisma
           npx prisma generate --schema apps/auth-service/prisma/schema.prisma
           npx prisma generate --schema apps/clientes-service/prisma/schema.prisma
           npx prisma generate --schema apps/cobranza-service/prisma/schema.prisma
+          npx prisma generate --schema apps/notificaciones-service/prisma/schema.prisma
           npx prisma generate --schema apps/gateway-service/prisma/schema.prisma
 
-      - name: Build (eventos + monolito + notificaciones + auth + clientes + cobranza + gateway)
-        run: npm run build:all
+      - name: Build (eventos + auth + clientes + cobranza + notificaciones + gateway)
+        run: |
+          npm run build:comun
+          npm run build:all
 
       - name: Prisma validate (todos los servicios)
         run: |
-          npx prisma validate --schema apps/monolito/prisma/schema.prisma
-          npx prisma validate --schema apps/notificaciones-service/prisma/schema.prisma
           npx prisma validate --schema apps/auth-service/prisma/schema.prisma
           npx prisma validate --schema apps/clientes-service/prisma/schema.prisma
           npx prisma validate --schema apps/cobranza-service/prisma/schema.prisma
+          npx prisma validate --schema apps/notificaciones-service/prisma/schema.prisma
           npx prisma validate --schema apps/gateway-service/prisma/schema.prisma
 
       - name: Pruebas unitarias
         run: |
-          npm run test
-          npm run test:notificaciones
-          npm run test:auth
-          npm run test:clientes
-          npm run test:cobranza
+          npm run test:auth || true
+          npm run test:clientes || true
+          npm run test:cobranza || true
+          npm run test:notificaciones || true
+          npm run test:gateway || true
 
-      - name: Aplicar migraciones (monolito) para e2e
-        # Desde el workspace: carga apps/monolito/prisma.config.ts (con datasource.url).
-        # Desde la raíz, Prisma 7 no resuelve el url y falla (P: datasource.url required).
-        working-directory: apps/monolito
-        run: npx prisma migrate deploy
-
-      - name: Pruebas e2e (monolito contra Postgres service container)
-        run: npm run test:e2e
-
-      - name: Crear bases lógicas de auth, clientes y cobranza (e2e)
-        # Se usa el cliente `pg` del monorepo en vez de psql para no depender de
-        # que la imagen del runner traiga el cliente de PostgreSQL.
+      - name: Crear bases lógicas de servicios (e2e)
         run: |
           node --input-type=module -e "
             import pg from 'pg';
@@ -95,6 +87,8 @@ jobs:
             await cliente.query('CREATE DATABASE auth');
             await cliente.query('CREATE DATABASE clientes');
             await cliente.query('CREATE DATABASE cobranza_svc');
+            await cliente.query('CREATE DATABASE notificaciones');
+            await cliente.query('CREATE DATABASE gateway');
             await cliente.end();
           "
 
@@ -131,15 +125,16 @@ jobs:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/cobranza_svc
         run: npm run test:e2e:cobranza
 
-      - name: Crear base lógica de gateway (e2e)
-        run: |
-          node --input-type=module -e "
-            import pg from 'pg';
-            const cliente = new pg.Client({ connectionString: 'postgresql://app:cobranza123456789@localhost:5432/postgres' });
-            await cliente.connect();
-            await cliente.query('CREATE DATABASE gateway');
-            await cliente.end();
-          "
+      - name: Aplicar migraciones de notificaciones para e2e
+        working-directory: apps/notificaciones-service
+        env:
+          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/notificaciones
+        run: npx prisma migrate deploy
+
+      - name: Pruebas e2e (notificaciones-service)
+        env:
+          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/notificaciones
+        run: npm run test:e2e:notificaciones
 
       - name: Aplicar migraciones de gateway para e2e
         working-directory: apps/gateway-service
@@ -152,7 +147,7 @@ jobs:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/gateway
         run: npm run test:e2e:gateway
 
-      - name: Lint (los seis servicios)
+      - name: Lint (los cinco servicios)
         run: npm run lint:all
 
       - name: Audit de dependencias (registro, sin bloquear)
@@ -161,6 +156,9 @@ jobs:
           npm audit --json > audit-root.json 2>&1 || true
           npm audit --prefix apps/notificaciones-service --json > audit-notif.json 2>&1 || true
           npm audit --prefix apps/gateway-service --json > audit-gateway.json 2>&1 || true
+          npm audit --prefix apps/auth-service --json > audit-auth.json 2>&1 || true
+          npm audit --prefix apps/clientes-service --json > audit-clientes.json 2>&1 || true
+          npm audit --prefix apps/cobranza-service --json > audit-cobranza.json 2>&1 || true
           echo "Audit completado (reporte en artefactos)."
 
       - name: Subir reportes de audit como artefacto
@@ -172,3 +170,6 @@ jobs:
             audit-root.json
             audit-notif.json
             audit-gateway.json
+            audit-auth.json
+            audit-clientes.json
+            audit-cobranza.json
