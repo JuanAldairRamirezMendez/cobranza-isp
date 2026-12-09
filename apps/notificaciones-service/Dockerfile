@@ -7,11 +7,11 @@ WORKDIR /app
 # package.json y lockfile del monorepo
 COPY package.json package-lock.json ./
 # Todos los package.json de los workspaces (necesarios para que npm ci resuelva el lock)
-COPY apps/monolito/package.json apps/monolito/package.json
 COPY apps/notificaciones-service/package.json apps/notificaciones-service/package.json
 COPY apps/auth-service/package.json apps/auth-service/package.json
 COPY apps/clientes-service/package.json apps/clientes-service/package.json
 COPY apps/cobranza-service/package.json apps/cobranza-service/package.json
+COPY packages/comun/package.json packages/comun/package.json
 COPY packages/eventos/package.json packages/eventos/package.json
 
 RUN npm ci
@@ -20,7 +20,7 @@ RUN npm ci
 COPY . .
 
 # El build del servicio ejecuta: prisma generate -> nest build -> copy-generated.
-RUN npm run build -w @cobranza/eventos && npm run build -w apps/notificaciones-service
+RUN npm run build -w @cobranza/comun && npm run build -w @cobranza/eventos && npm run build -w apps/notificaciones-service
 
 # ---- Etapa 2: imagen final ----
 # Reutiliza node_modules de la etapa de compilación (con @prisma/client ya generado
@@ -29,13 +29,15 @@ FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
+# Copiar node_modules raíz (deps hoisted) y luego node_modules del workspace (deps específicas como @nestjs/pino)
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/apps/notificaciones-service/dist ./dist
 COPY --from=build /app/apps/notificaciones-service/prisma ./prisma
 COPY --from=build /app/apps/notificaciones-service/prisma.config.ts ./prisma.config.ts
-COPY --from=build /app/apps/notificaciones-service/package.json ./package.json
 # @cobranza/eventos: el node_modules trae el symlink file:../../packages/eventos;
 # se copia el paquete compilado para que el import ESM funcione en runtime.
+COPY --from=build /app/packages/comun/package.json ./packages/comun/package.json
+COPY --from=build /app/packages/comun/dist ./packages/comun/dist
 COPY --from=build /app/packages/eventos/package.json ./packages/eventos/package.json
 COPY --from=build /app/packages/eventos/dist ./packages/eventos/dist
 

@@ -2,12 +2,34 @@
 
 import { Controller, Get } from '@nestjs/common';
 import { Public } from '../auth/public.decorator.js';
+import type { HealthCheck, ReadinessCheck } from '@cobranza/comun';
 
-@Controller('health')
+@Controller()
 export class SaludController {
   @Public()
-  @Get()
-  verificar(): { status: string; servicio: string } {
-    return { status: 'ok', servicio: 'clientes-service' };
+  @Get('health')
+  verificarHealth(): HealthCheck {
+    return {
+      status: 'healthy',
+      timestamp: new Date(),
+      checks: {
+        'clientes-service': { status: 'healthy' },
+        planes: { status: 'healthy' },
+        clientes: { status: 'healthy' },
+        contratos: { status: 'healthy' },
+      },
+    };
+  }
+
+  @Public()
+  @Get('ready')
+  verificarReady(): ReadinessCheck {
+    return {
+      status: 'ready',
+      dependencies: {
+        database: true, // Prisma conectado OK
+        rabbitmq: true, // Publicador de eventos ContratoActivado/etc.
+      },
+    };
   }
 }

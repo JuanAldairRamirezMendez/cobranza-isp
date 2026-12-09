@@ -3,7 +3,7 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: ${DB_NAME:-cobranza}
+      POSTGRES_DB: ${DB_NAME_GATEWAY:-gateway}
       POSTGRES_USER: ${DB_USER:-app}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en el archivo .env}
     volumes:
@@ -38,7 +38,7 @@ services:
       context: .
       dockerfile: apps/auth-service/Dockerfile
     environment:
-      PORT: 3002
+      PORT: ${AUTH_SERVICE_PORT:-3002}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_AUTH:-auth}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
@@ -46,7 +46,7 @@ services:
       ADMIN_CORREO: ${ADMIN_CORREO:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports:
-      - "${AUTH_PORT:-3004}:3002"
+      - "${AUTH_PORT:-3004}:${AUTH_SERVICE_PORT:-3002}"
     depends_on:
       db:
         condition: service_healthy
@@ -56,14 +56,14 @@ services:
       context: .
       dockerfile: apps/clientes-service/Dockerfile
     environment:
-      PORT: 3001
+      PORT: ${CLIENTES_SERVICE_PORT:-3001}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_CLIENTES:-clientes}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
       INTERNO_TOKEN: ${INTERNO_TOKEN:?Define INTERNO_TOKEN en el archivo .env}
     ports:
-      - "${CLIENTES_PORT:-3005}:3001"
+      - "${CLIENTES_PORT:-3005}:${CLIENTES_SERVICE_PORT:-3001}"
     depends_on:
       db:
         condition: service_healthy
@@ -75,52 +75,21 @@ services:
       context: .
       dockerfile: apps/cobranza-service/Dockerfile
     environment:
-      PORT: 3005
+      PORT: ${COBRANZA_SERVICE_PORT:-3005}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_COBRANZA:-cobranza_svc}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
-      CLIENTES_SERVICE_URL: http://clientes:3001
+      CLIENTES_SERVICE_URL: ${CLIENTES_SERVICE_URL:-http://clientes:3001}
       INTERNO_TOKEN: ${INTERNO_TOKEN:?Define INTERNO_TOKEN en el archivo .env}
     ports:
-      - "${COBRANZA_PORT:-3006}:3005"
+      - "${COBRANZA_PORT:-3006}:${COBRANZA_SERVICE_PORT:-3005}"
     depends_on:
       db:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
       clientes:
-        condition: service_started
-
-  api:
-    build:
-      context: .
-      dockerfile: apps/monolito/Dockerfile
-    environment:
-      PORT: 3000
-      DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME:-cobranza}
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
-      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
-      AUTH_SERVICE_URL: http://auth:3002
-      CLIENTES_SERVICE_URL: http://clientes:3001
-      COBRANZA_SERVICE_URL: http://cobranza:3005
-      NOTIFICACIONES_SERVICE_URL: http://notificaciones:3003
-      INTERNO_TOKEN: ${INTERNO_TOKEN:?Define INTERNO_TOKEN en el archivo .env}
-    ports:
-      - "${API_PORT:-3002}:3000"
-    depends_on:
-      db:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      auth:
-        condition: service_started
-      clientes:
-        condition: service_started
-      cobranza:
-        condition: service_started
-      notificaciones:
         condition: service_started
 
   notificaciones:
@@ -128,11 +97,11 @@ services:
       context: .
       dockerfile: apps/notificaciones-service/Dockerfile
     environment:
-      PORT: 3003
+      PORT: ${NOTIFICACIONES_SERVICE_PORT:-3003}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_NOTIFICACIONES:-notificaciones}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
     ports:
-      - "${NOTIFICACIONES_PORT:-3003}:3003"
+      - "${NOTIFICACIONES_PORT:-3003}:${NOTIFICACIONES_SERVICE_PORT:-3003}"
     depends_on:
       db:
         condition: service_healthy
@@ -144,17 +113,17 @@ services:
       context: .
       dockerfile: apps/gateway-service/Dockerfile
     environment:
-      PORT: 3000
+      PORT: ${GATEWAY_SERVICE_PORT:-3000}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_GATEWAY:-gateway}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
-      AUTH_SERVICE_URL: http://auth:3002
-      CLIENTES_SERVICE_URL: http://clientes:3001
-      COBRANZA_SERVICE_URL: http://cobranza:3005
-      NOTIFICACIONES_SERVICE_URL: http://notificaciones:3003
+      AUTH_SERVICE_URL: ${AUTH_SERVICE_URL:-http://auth:3002}
+      CLIENTES_SERVICE_URL: ${CLIENTES_SERVICE_URL:-http://clientes:3001}
+      COBRANZA_SERVICE_URL: ${COBRANZA_SERVICE_URL:-http://cobranza:3005}
+      NOTIFICACIONES_SERVICE_URL: ${NOTIFICACIONES_SERVICE_URL:-http://notificaciones:3003}
       INTERNO_TOKEN: ${INTERNO_TOKEN:?Define INTERNO_TOKEN en el archivo .env}
     ports:
-      - "${GATEWAY_PORT:-3000}:3000"
+      - "${GATEWAY_PORT:-3000}:${GATEWAY_SERVICE_PORT:-3000}"
     depends_on:
       db:
         condition: service_healthy

@@ -133,12 +133,11 @@ cobranza-isp/
 │   ├── auth-service/         # Puerto 3004 (usuarios, JWT, roles)
 │   ├── clientes-service/     # Puerto 3005 (planes, clientes, contratos)
 │   ├── cobranza-service/     # Puerto 3006 (cobros, pagos, recordatorios)
-│   ├── notificaciones-service/ # Puerto 3003 (email/S3/SES, consumer RabbitMQ)
-│   └── monolito/             # Legacy (proxy temporal, se apaga en M8)
+│   └── notificaciones-service/ # Puerto 3003 (email/S3/SES, consumer RabbitMQ)
 ├── packages/                 # Librerías compartidas (@cobranza/*)
 ├── scripts/
 │   └── demo-aws/             # Scripts de demo M8 (levantar, panel, verificar...)
-├── docker-compose.yml        # Stack base (6 microservicios + DB + RabbitMQ)
+├── docker-compose.yml        # Stack base (5 microservicios + gateway + DB + RabbitMQ)
 ├── docker-compose.demo.yml   # Overlay: AWS Emulator + vars DEMO_AWS
 ├── .env.example              # Variables documentadas
 ├── .nvmrc                    # Node 22

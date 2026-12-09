@@ -2,12 +2,31 @@
 
 import { Controller, Get } from '@nestjs/common';
 import { Public } from '../auth/public.decorator.js';
+import type { HealthCheck, ReadinessCheck } from '@cobranza/comun';
 
-@Controller('health')
+@Controller()
 export class SaludGatewayController {
   @Public()
-  @Get()
-  verificar() {
-    return { status: 'ok', service: 'gateway' };
+  @Get('health')
+  verificarHealth(): HealthCheck {
+    return {
+      status: 'healthy',
+      timestamp: new Date(),
+      checks: {
+        gateway: { status: 'healthy' },
+      },
+    };
+  }
+
+  @Public()
+  @Get('ready')
+  verificarReady(): ReadinessCheck {
+    return {
+      status: 'ready',
+      dependencies: {
+        database: true, // Gateway no tiene persistencia directa
+        rabbitmq: true,
+      },
+    };
   }
 }

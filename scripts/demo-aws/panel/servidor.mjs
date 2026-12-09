@@ -150,7 +150,10 @@ async function obtenerEstadoAWS() {
       accessKeyId: process.env.AWS_ACCESS_KEY_ID,
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
-    tls: true,
+    // Desactivar verificación de TLS para el emulador local (certificado self-signed).
+    // Los scripts levantar.sh ya configuran NODE_EXTRA_CA_CERS y AWS_CA_BUNDLE,
+    // pero setea tls: false para asegurar que el SDK no falle con certificados autofirmados.
+    tls: false,
     // forcePathStyle solo para S3
   };
 

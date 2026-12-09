@@ -7,12 +7,13 @@ WORKDIR /app
 # package.json y lockfile del monorepo + los package.json de los workspaces
 # (npm ci necesita resolver todos los workspaces del lockfile).
 COPY package.json package-lock.json ./
-COPY apps/monolito/package.json apps/monolito/package.json
 COPY apps/notificaciones-service/package.json apps/notificaciones-service/package.json
 COPY apps/auth-service/package.json apps/auth-service/package.json
 COPY apps/clientes-service/package.json apps/clientes-service/package.json
 COPY apps/cobranza-service/package.json apps/cobranza-service/package.json
+COPY packages/comun/package.json packages/comun/package.json
 COPY packages/eventos/package.json packages/eventos/package.json
+COPY packages/comun/package.json packages/comun/package.json
 
 RUN npm ci
 
@@ -20,18 +21,20 @@ RUN npm ci
 COPY . .
 
 # El build del servicio ejecuta: prisma generate -> nest build -> copy-generated.
-RUN npm run build -w apps/auth-service
+RUN npm run build -w @cobranza/comun && npm run build -w apps/auth-service
 
 # ---- Etapa 2: imagen final ----
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
+# Copiar node_modules raíz (deps hoisted)
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/apps/auth-service/dist ./dist
 COPY --from=build /app/apps/auth-service/prisma ./prisma
 COPY --from=build /app/apps/auth-service/prisma.config.ts ./prisma.config.ts
-COPY --from=build /app/apps/auth-service/package.json ./package.json
+COPY --from=build /app/packages/comun/package.json ./packages/comun/package.json
+COPY --from=build /app/packages/comun/dist ./packages/comun/dist
 
 # Ejecutar sin privilegios de root.
 USER node

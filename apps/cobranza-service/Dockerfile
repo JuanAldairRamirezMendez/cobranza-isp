@@ -5,30 +5,35 @@ WORKDIR /app
 
 # package.json y lockfile del monorepo + todos los workspaces del lockfile
 COPY package.json package-lock.json ./
-COPY apps/monolito/package.json apps/monolito/package.json
 COPY apps/notificaciones-service/package.json apps/notificaciones-service/package.json
 COPY apps/auth-service/package.json apps/auth-service/package.json
 COPY apps/clientes-service/package.json apps/clientes-service/package.json
 COPY apps/cobranza-service/package.json apps/cobranza-service/package.json
+COPY packages/comun/package.json packages/comun/package.json
 COPY packages/eventos/package.json packages/eventos/package.json
+COPY packages/comun/package.json packages/comun/package.json
 
-RUN npm ci
+RUN npm install --legacy-peer-deps
 
 COPY . .
 
 # El build del servicio ejecuta: prisma generate -> nest build -> copy-generated.
-RUN npm run build -w @cobranza/eventos && npm run build -w apps/cobranza-service
+RUN npm run build -w @cobranza/comun && npm run build -w @cobranza/eventos && npm run build -w apps/cobranza-service
 
 # ---- Etapa 2: imagen final ----
 FROM node:22-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
+# Copiar node_modules raíz (deps hoisted) y luego node_modules del workspace (deps específicas como @nestjs/schedule)
 COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/apps/cobranza-service/node_modules ./node_modules
 COPY --from=build /app/apps/cobranza-service/dist ./dist
 COPY --from=build /app/apps/cobranza-service/prisma ./prisma
 COPY --from=build /app/apps/cobranza-service/prisma.config.ts ./prisma.config.ts
 COPY --from=build /app/apps/cobranza-service/package.json ./package.json
+COPY --from=build /app/packages/comun/package.json ./packages/comun/package.json
+COPY --from=build /app/packages/comun/dist ./packages/comun/dist
 COPY --from=build /app/packages/eventos/package.json ./packages/eventos/package.json
 COPY --from=build /app/packages/eventos/dist ./packages/eventos/dist
 
