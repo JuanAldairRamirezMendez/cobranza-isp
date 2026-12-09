@@ -10,13 +10,14 @@
     "effect": "3.22.6"
   },
   "scripts": {
+    "build:comun": "npm run build -w @cobranza/comun",
     "build:eventos": "npm run build -w @cobranza/eventos",
     "build:auth": "npm run build -w apps/auth-service",
     "build:clientes": "npm run build -w @cobranza/eventos && npm run build -w apps/clientes-service",
     "build:cobranza": "npm run build -w @cobranza/eventos && npm run build -w apps/cobranza-service",
     "build:notificaciones": "npm run build -w apps/notificaciones-service",
     "build:gateway": "npm run build -w apps/gateway-service",
-    "build:all": "npm run build:eventos && npm run build:auth && npm run build:clientes && npm run build:cobranza && npm run build:notificaciones && npm run build:gateway",
+    "build:all": "npm run build:comun && npm run build:eventos && npm run build:auth && npm run build:clientes && npm run build:cobranza && npm run build:notificaciones && npm run build:gateway",
     "start:dev:auth": "npm run start:dev -w apps/auth-service",
     "start:dev:clientes": "npm run start:dev -w apps/clientes-service",
     "start:dev:cobranza": "npm run start:dev -w apps/cobranza-service",

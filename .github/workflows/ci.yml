@@ -58,7 +58,9 @@ jobs:
           npx prisma generate --schema apps/gateway-service/prisma/schema.prisma
 
       - name: Build (eventos + auth + clientes + cobranza + notificaciones + gateway)
-        run: npm run build:all
+        run: |
+          npm run build:comun
+          npm run build:all
 
       - name: Prisma validate (todos los servicios)
         run: |
