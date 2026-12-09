@@ -171,7 +171,9 @@
     function formatearFecha(fecha) {
       if (!fecha) return '—';
       const d = new Date(fecha);
-      return d.toLocaleString('es-PE', { hour12: false });
+      const iso = d.toISOString().replace('T', ' ').substring(0, 19) + 'Z';
+      const local = d.toLocaleString('es-PE', { hour12: false });
+      return `<span title="Local: ${local}">${iso}</span>`;
     }
 
     function badge(texto, tipo) {
@@ -296,7 +298,9 @@
         const secreto = aws.secreto;
         safeReplace('#secretsBadge', badge(secreto ? 'Configurado' : 'No encontrado', secreto ? 'ok' : 'warn'));
         safeInnerHTML('#secretsContent', secreto
-          ? `<div class="json-view">${renderJSON(secreto)}</div>`
+          ? `<div style="margin-bottom:8px;"><button class="aws-btn" onclick="toggleSecreto()">Mostrar/Ocultar Secreto</button></div>
+             <div id="secretoView" class="json-view" style="display:none;">${renderJSON(secreto)}</div>
+             <div id="secretoMask" class="mono" style="color: var(--muted); padding: 8px; background: var(--code-bg); border-radius: 4px;">••••••••••••••••••••••••••••••••</div>`
           : '<div class="empty">Secreto no encontrado</div>');
 
         const objetos = aws.objetos ?? [];
@@ -309,13 +313,24 @@
               <td class="mono">${escapeHtml(o.bucket)}</td>
               <td class="mono">${escapeHtml(o.key)}</td>
               <td>${o.size} bytes</td>
-              <td>${formatearFecha(o.lastModified)}</td>
+              <td class="mono">${formatearFecha(o.lastModified)}</td>
               <td><button class="aws-btn" style="padding:2px 6px;font-size:0.7rem;" onclick="verObjeto('${escapeHtml(o.bucket)}','${escapeHtml(o.key)}')">Ver detalles</button></td>
             </tr>
           `).join(''));
         } else {
           if (objSec) objSec.style.display = 'none';
         }
+      }
+    }
+
+    let secretoVisible = false;
+    function toggleSecreto() {
+      secretoVisible = !secretoVisible;
+      const view = document.querySelector('#secretoView');
+      const mask = document.querySelector('#secretoMask');
+      if (view && mask) {
+        view.style.display = secretoVisible ? 'block' : 'none';
+        mask.style.display = secretoVisible ? 'none' : 'block';
       }
     }
 
