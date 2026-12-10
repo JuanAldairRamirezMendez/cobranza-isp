@@ -84,7 +84,7 @@ services:
       rabbitmq:
         condition: service_healthy
       clientes:
-        condition: service_started
+        condition: service_healthy
 
   notificaciones:
     build:
@@ -120,13 +120,13 @@ services:
       db:
         condition: service_healthy
       auth:
-        condition: service_started
+        condition: service_healthy
       clientes:
-        condition: service_started
+        condition: service_healthy
       cobranza:
-        condition: service_started
+        condition: service_healthy
       notificaciones:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   dbdata:
