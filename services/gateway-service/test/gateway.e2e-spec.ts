@@ -80,7 +80,7 @@ describe('Gateway E2E', () => {
   it('GET /health -> responde ok (gateway propio)', async () => {
     const res = await request(app.getHttpServer()).get('/health');
     expect(res.status).toBe(200);
-    expect(res.body).toHaveProperty('status', 'ok');
+    expect(res.body).toHaveProperty('status', 'healthy');
   });
 
   it('POST /auth/login -> enruta a auth-service', async () => {
