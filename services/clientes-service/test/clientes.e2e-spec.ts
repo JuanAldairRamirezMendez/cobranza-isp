@@ -32,7 +32,7 @@ describe('clientes-service (e2e)', () => {
 
   it('GET /health es público y responde 200', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
-    expect(res.body).toEqual({ status: 'ok', servicio: 'clientes-service' });
+    expect(res.body).toMatchObject({ status: 'healthy' });
   });
 
   it('las rutas de negocio exigen autenticación', async () => {

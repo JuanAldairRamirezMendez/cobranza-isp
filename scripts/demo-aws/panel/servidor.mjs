@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 const __dirname = join(fileURLToPath(import.meta.url), '..');
 
 const PUERTO = Number(process.env.DEMO_PANEL_PORT ?? 8090);
-const GATEWAY_URL = process.env.GATEWAY_URL ?? 'http://127.0.0.1:3100';
+const GATEWAY_URL = process.env.GATEWAY_URL ?? 'http://127.0.0.1:3000';
 const COMPOSE_PROJECT = process.env.COMPOSE_PROJECT_NAME ?? 'cobranza-isp';
 
 // Servicios esperados en el compose

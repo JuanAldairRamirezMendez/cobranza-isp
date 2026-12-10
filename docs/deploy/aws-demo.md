@@ -16,7 +16,7 @@ máquina local.
 | RDS, ECS | No se usan: el emulador solo expone su API de control, no ejecuta bases ni contenedores |
 
 La integración con AWS está **acotada a `notificaciones-service`** y solo se activa con
-`DEMO_AWS=true` (definido en `docker-compose.demo.yml`). Con el flag apagado, el servicio
+`DEMO_AWS=true` (definido en `infra/compose/docker-compose.demo.yml`). Con el flag apagado, el servicio
 mantiene el comportamiento simulado y no crea clientes de AWS.
 
 ```mermaid
@@ -128,7 +128,7 @@ borrar también los datos, usa `down -v` a mano; es destructivo.
 
 - **El emulador no arranca**: revisa que el puerto `9297` esté libre y que la descarga del
   RPM funcione. En equipos ARM cambia `x86_64` por `aarch64` en
-  `docker/aws-emulator/Dockerfile`.
+  `infra/docker/aws-emulator/Dockerfile`.
 - **El emulador se reinició**: las credenciales y los recursos emulados son efímeros.
   Vuelve a ejecutar `levantar.sh`; el aprovisionamiento es idempotente.
 - **Login falla**: el administrador de la base no coincide con `ADMIN_CORREO` /
@@ -141,8 +141,8 @@ borrar también los datos, usa `down -v` a mano; es destructivo.
 
 ## Archivos de la demo
 
-- `docker/aws-emulator/Dockerfile`: imagen local del emulador.
-- `docker-compose.demo.yml`: overlay con el emulador y las variables de `notificaciones`.
+- `infra/docker/aws-emulator/Dockerfile`: imagen local del emulador.
+- `infra/compose/docker-compose.demo.yml`: overlay con el emulador y las variables de `notificaciones`.
 - `scripts/demo-aws/aprovisionar.mjs`: crea S3, SES y Secrets Manager.
 - `scripts/demo-aws/flujo-demo.mjs`: recorre el flujo de negocio.
 - `scripts/demo-aws/verificar.mjs`: lista y muestra la evidencia.

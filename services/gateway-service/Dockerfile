@@ -3,7 +3,7 @@ FROM node:22-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-COPY apps/gateway-service/package.json apps/gateway-service/package.json
+COPY services/gateway-service/package.json services/gateway-service/package.json
 COPY packages/comun/package.json packages/comun/package.json
 COPY packages/comun/tsconfig.json packages/comun/tsconfig.json
 COPY packages/comun/src packages/comun/src
@@ -15,7 +15,7 @@ RUN npm run build -w packages/comun
 
 COPY . .
 
-RUN npm run build -w apps/gateway-service
+RUN npm run build -w services/gateway-service
 
 # ---- Etapa 2: imagen final ----
 FROM node:22-alpine AS runtime
@@ -23,9 +23,9 @@ ENV NODE_ENV=production
 WORKDIR /app
 
 COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/apps/gateway-service/dist ./dist
-COPY --from=build /app/apps/gateway-service/prisma ./prisma
-COPY --from=build /app/apps/gateway-service/prisma.config.ts ./prisma.config.ts
+COPY --from=build /app/services/gateway-service/dist ./dist
+COPY --from=build /app/services/gateway-service/prisma ./prisma
+COPY --from=build /app/services/gateway-service/prisma.config.ts ./prisma.config.ts
 # @cobranza/comun: copiar el paquete compilado para que el import ESM funcione en runtime
 COPY --from=build /app/packages/comun/dist ./packages/comun/dist
 COPY --from=build /app/packages/comun/package.json ./packages/comun/package.json

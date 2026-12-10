@@ -45,7 +45,7 @@ describe('Auth Service (e2e)', () => {
 
   it('GET /health es público y responde 200', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
-    expect(res.body).toEqual({ status: 'ok', servicio: 'auth-service' });
+    expect(res.body).toMatchObject({ status: 'healthy' });
   });
 
   it('POST /auth/login devuelve un token con credenciales válidas', async () => {

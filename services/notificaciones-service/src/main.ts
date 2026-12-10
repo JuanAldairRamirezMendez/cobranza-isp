@@ -59,8 +59,8 @@ async function bootstrap() {
   });
 
   await microservice.listen();
-  await app.listen(process.env.PORT ?? 3001);
-  console.log(`Notificaciones Service escuchando en puerto ${process.env.PORT ?? 3001} y consumiendo RabbitMQ`);
+  await app.listen(process.env.PORT ?? 3003);
+  console.log(`Notificaciones Service escuchando en puerto ${process.env.PORT ?? 3003} y consumiendo RabbitMQ`);
 }
 
 void bootstrap();

@@ -46,7 +46,7 @@ fi
 export GATEWAY_PORT
 export GATEWAY_URL="${GATEWAY_URL:-http://127.0.0.1:${GATEWAY_PORT}}"
 
-COMPOSE=(docker compose --env-file .env -f docker-compose.yml -f docker-compose.demo.yml)
+COMPOSE=(docker compose --env-file .env -f docker-compose.yml -f infra/compose/docker-compose.demo.yml)
 DIR_EMULADOR="$HOME/.aws/emulator/9297"
 
 mkdir -p "$HOME/.aws/emulator"

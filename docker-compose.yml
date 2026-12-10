@@ -9,7 +9,7 @@ services:
     volumes:
       - dbdata:/var/lib/postgresql/data
       # Crea las bases lógicas de los servicios al inicializar el volumen.
-      - ./docker/init-db.sql:/docker-entrypoint-initdb.d/01-init-dbs.sql:ro
+      - ./infra/docker/init-db.sql:/docker-entrypoint-initdb.d/01-init-dbs.sql:ro
     ports:
       # Solo accesible desde tu propia máquina, no desde la red
       - "127.0.0.1:${DB_HOST_PORT:-5433}:5432"
@@ -36,7 +36,7 @@ services:
   auth:
     build:
       context: .
-      dockerfile: apps/auth-service/Dockerfile
+      dockerfile: services/auth-service/Dockerfile
     environment:
       PORT: ${AUTH_SERVICE_PORT:-3002}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_AUTH:-auth}
@@ -52,7 +52,7 @@ services:
   clientes:
     build:
       context: .
-      dockerfile: apps/clientes-service/Dockerfile
+      dockerfile: services/clientes-service/Dockerfile
     environment:
       PORT: ${CLIENTES_SERVICE_PORT:-3001}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_CLIENTES:-clientes}
@@ -69,7 +69,7 @@ services:
   cobranza:
     build:
       context: .
-      dockerfile: apps/cobranza-service/Dockerfile
+      dockerfile: services/cobranza-service/Dockerfile
     environment:
       PORT: ${COBRANZA_SERVICE_PORT:-3005}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_COBRANZA:-cobranza_svc}
@@ -84,12 +84,12 @@ services:
       rabbitmq:
         condition: service_healthy
       clientes:
-        condition: service_started
+        condition: service_healthy
 
   notificaciones:
     build:
       context: .
-      dockerfile: apps/notificaciones-service/Dockerfile
+      dockerfile: services/notificaciones-service/Dockerfile
     environment:
       PORT: ${NOTIFICACIONES_SERVICE_PORT:-3003}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_NOTIFICACIONES:-notificaciones}
@@ -103,7 +103,7 @@ services:
   gateway:
     build:
       context: .
-      dockerfile: apps/gateway-service/Dockerfile
+      dockerfile: services/gateway-service/Dockerfile
     environment:
       PORT: ${GATEWAY_SERVICE_PORT:-3000}
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_GATEWAY:-gateway}
@@ -120,13 +120,13 @@ services:
       db:
         condition: service_healthy
       auth:
-        condition: service_started
+        condition: service_healthy
       clientes:
-        condition: service_started
+        condition: service_healthy
       cobranza:
-        condition: service_started
+        condition: service_healthy
       notificaciones:
-        condition: service_started
+        condition: service_healthy
 
 volumes:
   dbdata:

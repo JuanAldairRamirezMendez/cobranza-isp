@@ -51,7 +51,7 @@ tail -f /tmp/demo-levantar.log  # para seguir el progreso
 ```
 
 **Qué hace `levantar.sh` por debajo:**
-1. `docker compose --env-file .env -f docker-compose.yml -f docker-compose.demo.yml up -d --build`
+1. `docker compose --env-file .env -f docker-compose.yml -f infra/compose/docker-compose.demo.yml up -d --build`
 2. Espera health checks de DB, RabbitMQ, Emulator, Gateway y microservicios.
 3. Ejecuta `aprovisionar.mjs` → crea bucket S3, identidades SES, secreto Secrets Manager.
 4. Ejecuta `flujo-demo.mjs` → crea plan, cliente, contrato, cobros, pago, recordatorios.
@@ -73,13 +73,13 @@ Verás: estado de 8 contenedores (todo verde), bucket S3 con objetos, identidade
 
 ### 4.2 Health Checks Rápidos
 ```bash
-# Gateway (punto de entrada único)
-curl -s http://127.0.0.1:3100/health | jq .
+# Gateway (punto de entrada único; la demo usa 3100 si 3000 está ocupado)
+curl -s http://127.0.0.1:3000/health | jq .
 
-# Microservicios directos
-curl -s http://127.0.0.1:3004/health | jq .  # auth
-curl -s http://127.0.0.1:3005/health | jq .  # clientes
-curl -s http://127.0.0.1:3006/health | jq .  # cobranza
+# Microservicios directos (solo en desarrollo nativo: en Docker no se publican al host)
+curl -s http://127.0.0.1:3002/health | jq .  # auth
+curl -s http://127.0.0.1:3001/health | jq .  # clientes
+curl -s http://127.0.0.1:3005/health | jq .  # cobranza
 curl -s http://127.0.0.1:3003/health | jq .  # notificaciones
 ```
 
@@ -90,18 +90,18 @@ Verás colas: `contratos.events`, `cobranza.events`, `notificaciones.events` con
 ### 4.4 Login API y Flujo Completo (cURL)
 ```bash
 # 1. Login → JWT
-TOKEN=$(curl -s -X POST http://127.0.0.1:3100/auth/login \
+TOKEN=$(curl -s -X POST http://127.0.0.1:3000/auth/login \
   -H "Content-Type: application/json" \
   -d '{"correo":"admin@netandes.pe","password":"DemoNetAndes_2026"}' | jq -r .access_token)
 
 # 2. Ver contratos (vía Gateway)
-curl -s http://127.0.0.1:3100/contratos -H "Authorization: Bearer $TOKEN" | jq .
+curl -s http://127.0.0.1:3000/contratos -H "Authorization: Bearer $TOKEN" | jq .
 
 # 3. Ver cobros generados
-curl -s http://127.0.0.1:3100/cobros -H "Authorization: Bearer $TOKEN" | jq .
+curl -s http://127.0.0.1:3000/cobros -H "Authorization: Bearer $TOKEN" | jq .
 
 # 4. Ver recordatorios (notificaciones)
-curl -s http://127.0.0.1:3100/recordatorios -H "Authorization: Bearer $TOKEN" | jq .
+curl -s http://127.0.0.1:3000/recordatorios -H "Authorization: Bearer $TOKEN" | jq .
 
 # 5. Evidencia en AWS Emulator
 node scripts/demo-aws/verificar.mjs
@@ -116,7 +116,7 @@ node scripts/demo-aws/verificar.mjs
 ./scripts/demo-aws/detener.sh
 
 # Detener Y borrar volúmenes (reset total)
-docker compose --env-file .env -f docker-compose.yml -f docker-compose.demo.yml down -v
+docker compose --env-file .env -f docker-compose.yml -f infra/compose/docker-compose.demo.yml down -v
 
 # Solo panel (si lo dejaste en background)
 pkill -f 'servidor.mjs'
@@ -128,17 +128,24 @@ pkill -f 'servidor.mjs'
 
 ```
 cobranza-isp/
-├── apps/
-│   ├── gateway-service/      # Puerto 3100 (entry point)
-│   ├── auth-service/         # Puerto 3004 (usuarios, JWT, roles)
-│   ├── clientes-service/     # Puerto 3005 (planes, clientes, contratos)
-│   ├── cobranza-service/     # Puerto 3006 (cobros, pagos, recordatorios)
+├── services/                 # Microservicios backend (NestJS)
+│   ├── gateway-service/      # Puerto 3000 (entry point)
+│   ├── auth-service/         # Puerto 3002 (usuarios, JWT, roles)
+│   ├── clientes-service/     # Puerto 3001 (planes, clientes, contratos)
+│   ├── cobranza-service/     # Puerto 3005 (cobros, pagos, recordatorios)
 │   └── notificaciones-service/ # Puerto 3003 (email/S3/SES, consumer RabbitMQ)
+├── apps/
+│   └── web/                  # Frontend Vite/React (work in progress)
 ├── packages/                 # Librerías compartidas (@cobranza/*)
+├── infra/
+│   ├── compose/
+│   │   └── docker-compose.demo.yml # Overlay: AWS Emulator + vars DEMO_AWS
+│   └── docker/
+│       ├── aws-emulator/      # Build del AWS Emulator (Docker)
+│       └── init-db.sql        # Crea las 5 bases lógicas al inicializar
 ├── scripts/
 │   └── demo-aws/             # Scripts de demo M8 (levantar, panel, verificar...)
-├── docker-compose.yml        # Stack base (5 microservicios + gateway + DB + RabbitMQ)
-├── docker-compose.demo.yml   # Overlay: AWS Emulator + vars DEMO_AWS
+├── docker-compose.yml        # Stack base (5 microservicios + DB + RabbitMQ)
 ├── .env.example              # Variables documentadas
 ├── .nvmrc                    # Node 22
 ├── package.json              # Workspaces + scripts raíz
@@ -153,7 +160,7 @@ cobranza-isp/
 
 | Acción | Comando |
 |--------|---------|
-| **Tests unitarios todos los workspaces** | `npm run test:unit` |
+| **Tests unitarios (por servicio)** | `npm run test:auth` / `test:clientes` / `test:cobranza` / `test:notificaciones` / `test:gateway` |
 | **Tests e2e (requiere DB en 5435)** | `npm run test:e2e` |
 | **Lint (ESLint + Prettier)** | `npm run lint:all` |
 | **Build todos los workspaces** | `npm run build:all` |
@@ -224,18 +231,18 @@ git push origin feature/mi-tarea
 |---------|--------------|
 | `README.md` | Visión general, arquitectura, badges, quickstart |
 | `docs/URLS-Y-ACCESOS.md` | **Todas las URLs, puertos, credenciales, cURL de prueba** |
-| `DEMO-AWS.md` | Detalle técnico de la demo M8 (emulador, limitaciones, troubleshooting) |
-| `DEPLOY-RAILWAY.md` | Despliegue en Railway (un servicio por app, 5 DB lógicas) |
-| `PLAN-REV2.md` | Arquitectura microservicios (fases M0–M8) |
+| `docs/deploy/aws-demo.md` | Detalle técnico de la demo M8 (emulador, limitaciones, troubleshooting) |
+| `docs/deploy/railway.md` | Despliegue en Railway (un servicio por app, 5 DB lógicas) |
+| `docs/planning/plan-rev2.md` | Arquitectura microservicios (fases M0–M8) |
 | `AGENTS.md` | Reglas de ingeniería y convenciones del proyecto |
 
 ---
 
 ## 12. Contacto / Soporte Interno
 
-- **Arquitectura / Decisiones técnicas:** Revisar `PLAN-REV2.md` y `AGENTS.md`
-- **CI/CD / Railway:** Ver `.github/workflows/` y `DEPLOY-RAILWAY.md`
-- **AWS Emulator / Demo M8:** Ver `DEMO-AWS.md` y `scripts/demo-aws/`
+- **Arquitectura / Decisiones técnicas:** Revisar `docs/planning/plan-rev2.md` y `AGENTS.md`
+- **CI/CD / Railway:** Ver `.github/workflows/` y `docs/deploy/railway.md`
+- **AWS Emulator / Demo M8:** Ver `docs/deploy/aws-demo.md` y `scripts/demo-aws/`
 - **Issues / Bugs:** Abrir issue en GitHub con label `bug` + logs + pasos para reproducir
 
 ---
