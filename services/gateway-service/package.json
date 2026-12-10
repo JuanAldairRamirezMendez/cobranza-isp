@@ -5,7 +5,7 @@
   "type": "module",
   "description": "API Gateway para el sistema de cobranza ISP (M5)",
   "scripts": {
-    "build": "nest build",
+    "build": "npm run prisma:generate && nest build && node ../../scripts/copy-generated.mjs .",
     "start:prod": "node dist/main.js",
     "start:dev": "nest start --watch",
     "lint": "oxlint --type-aware src/",
@@ -29,6 +29,9 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "@cobranza/comun": "file:../../packages/comun",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "dotenv": "^18.0.10",
     "@opentelemetry/api": "1.9.0",
     "@opentelemetry/auto-instrumentations-node": "0.53.0",
     "@opentelemetry/instrumentation": "0.53.0",

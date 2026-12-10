@@ -3,10 +3,12 @@
 import { Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { ConfigModule } from './config/config.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
 import { ComunModule } from './comun/comun.module.js';
 import { CorrelationIdMiddleware } from './comun/correlation-id.middleware.js';
 import { AuthModule } from './auth/auth.module.js';
 import { SaludModule } from './salud/salud.module.js';
+import { AuditoriaModule } from './auditoria/auditoria.module.js';
 import { AuthGatewayController, RolesGatewayController } from './auth/auth.gateway.controller.js';
 import {
   PlanesGatewayController,
@@ -32,9 +34,11 @@ import { NotificacionesGatewayController } from './notificaciones/notificaciones
       },
     }),
     ConfigModule,
+    PrismaModule,
     ComunModule,
     AuthModule,
     SaludModule,
+    AuditoriaModule,
   ],
   controllers: [
     AuthGatewayController,

@@ -129,5 +129,19 @@ services:
       notificaciones:
         condition: service_healthy
 
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://127.0.0.1:${GATEWAY_PORT:-3100}}
+    environment:
+      PORT: ${WEB_PORT:-8443}
+    ports:
+      - "${WEB_PORT:-8443}:${WEB_PORT:-8443}"
+    depends_on:
+      gateway:
+        condition: service_healthy
+
 volumes:
   dbdata:

@@ -55,7 +55,9 @@ export GATEWAY_URL="${GATEWAY_URL:-http://127.0.0.1:${GATEWAY_PORT}}"
 export AUTH_PORT CLIENTES_PORT COBRANZA_PORT NOTIFICACIONES_PORT
 
 : "${DEMO_PANEL_PORT:=8090}"
-export DEMO_PANEL_PORT
+: "${WEB_PORT:=8443}"
+export DEMO_PANEL_PORT WEB_PORT
+export WEB_URL="${WEB_URL:-http://127.0.0.1:${WEB_PORT}}"
 
 # Credenciales y certificado que genera el emulador.
 DIR_EMULADOR="$HOME/.aws/emulator/9297"
@@ -77,6 +79,7 @@ else
 fi
 
 echo "Panel de demo: http://127.0.0.1:${DEMO_PANEL_PORT}"
+echo "Frontend:      ${WEB_URL}"
 echo "Gateway:       ${GATEWAY_URL}"
 echo "Emulador:      ${AWS_ENDPOINT_URL:-no configurado}"
 echo "Detener:       Ctrl+C"

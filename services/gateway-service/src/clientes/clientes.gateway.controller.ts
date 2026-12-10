@@ -180,12 +180,14 @@ export class ContratosGatewayController {
   async listar(
     @Query('page') page?: string,
     @Query('itemsPorPagina') itemsPorPagina?: string,
+    @Query('estado') estado?: string,
     @Headers('authorization') autorizacion?: string,
     @Req() req?: Request,
   ) {
     const q = new URLSearchParams();
     if (page) q.set('page', page);
     if (itemsPorPagina) q.set('itemsPorPagina', itemsPorPagina);
+    if (estado) q.set('estado', estado);
     const queryStr = q.toString() ? `?${q}` : '';
     return this.proxy.solicitar(BASE, `/contratos${queryStr}`, { autorizacion, correlationId: req?.correlationId });
   }
@@ -217,31 +219,29 @@ export class ContratosGatewayController {
   }
 
   @Roles('ADMIN', 'COBRANZA')
-  @Put(':id')
-  async actualizar(
+  @Put(':id/suspender')
+  async suspender(
     @Param('id') id: string,
-    @Body() cuerpo: { diaVencimiento?: number; estado?: string; precioMensual?: number },
     @Headers('authorization') autorizacion?: string,
     @Req() req?: Request,
   ) {
-    return this.proxy.solicitar(BASE, `/contratos/${id}`, {
+    return this.proxy.solicitar(BASE, `/contratos/${id}/suspender`, {
       method: 'PUT',
-      body: cuerpo,
       autorizacion,
       correlationId: req?.correlationId,
     });
   }
 
-  @Roles('ADMIN')
-  @Delete(':id')
-  @HttpCode(204)
-  async eliminar(
+  @Roles('ADMIN', 'COBRANZA')
+  @Put(':id/cambiar-estado/:nuevoEstado')
+  async cambiarEstado(
     @Param('id') id: string,
+    @Param('nuevoEstado') nuevoEstado: string,
     @Headers('authorization') autorizacion?: string,
     @Req() req?: Request,
   ) {
-    return this.proxy.solicitar(BASE, `/contratos/${id}`, {
-      method: 'DELETE',
+    return this.proxy.solicitar(BASE, `/contratos/${id}/cambiar-estado/${nuevoEstado}`, {
+      method: 'PUT',
       autorizacion,
       correlationId: req?.correlationId,
     });

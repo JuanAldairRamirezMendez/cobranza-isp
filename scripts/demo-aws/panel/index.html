@@ -103,6 +103,10 @@
   <header class="header">
     <h1>Servicios de la Demo <span class="mono">Gateway & Containers</span></h1>
     <div class="status">
+      <span>Frontend:</span>
+      <span id="webStatus" class="dot"></span>
+      <a id="webLink" href="http://127.0.0.1:8443" target="_blank" rel="noreferrer" style="color: var(--accent); text-decoration: none;">cargando…</a>
+      <span>|</span>
       <span>Gateway:</span>
       <span id="gatewayStatus" class="dot"></span>
       <span id="gatewayLabel">cargando…</span>
@@ -249,6 +253,19 @@
           <td class="mono">${escapeHtml(s.puertos || '—')}</td>
         </tr>
       `).join(''));
+
+      // Frontend
+      const web = data.web ?? {};
+      const webDot = document.querySelector('#webStatus');
+      if (webDot) {
+        webDot.classList.toggle('ok', !!web.ok);
+        webDot.classList.toggle('err', !web.ok);
+      }
+      const webLink = document.querySelector('#webLink');
+      if (webLink) {
+        if (web.url) webLink.href = web.url;
+        webLink.textContent = web.ok ? 'OK (8443)' : 'Error';
+      }
 
       // Gateway
       const gw = data.gateway ?? {};

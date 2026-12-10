@@ -11,11 +11,13 @@ const __dirname = join(fileURLToPath(import.meta.url), '..');
 
 const PUERTO = Number(process.env.DEMO_PANEL_PORT ?? 8090);
 const GATEWAY_URL = process.env.GATEWAY_URL ?? 'http://127.0.0.1:3000';
+const WEB_URL = process.env.WEB_URL ?? 'http://127.0.0.1:8443';
 const COMPOSE_PROJECT = process.env.COMPOSE_PROJECT_NAME ?? 'cobranza-isp';
 
 // Servicios esperados en el compose
 const SERVICIOS_ESPERADOS = [
   { nombre: 'gateway', puerto: 3000, salud: '/health' },
+  { nombre: 'web', puerto: 8443, salud: '/' },
   { nombre: 'auth', puerto: 3002, salud: '/health' },
   { nombre: 'clientes', puerto: 3001, salud: '/health' },
   { nombre: 'cobranza', puerto: 3005, salud: '/health' },
@@ -208,19 +210,29 @@ async function obtenerEstadoAWS() {
   return resultado;
 }
 
+async function obtenerHealthWeb() {
+  try {
+    const res = await fetch(`${WEB_URL}/`, { signal: AbortSignal.timeout(3000) });
+    return { ok: res.ok, status: res.status, url: WEB_URL };
+  } catch (e) {
+    return { ok: false, error: e.message, url: WEB_URL };
+  }
+}
+
 async function obtenerTodo(force = false) {
   const ahora = Date.now();
   if (!force && cache.timestamp && ahora - cache.timestamp < CACHE_TTL_MS) {
     return cache;
   }
 
-  const [docker, gateway, aws] = await Promise.all([
+  const [docker, gateway, web, aws] = await Promise.all([
     obtenerEstadoDocker(),
     obtenerHealthGateway(),
+    obtenerHealthWeb(),
     obtenerEstadoAWS(),
   ]);
 
-  cache = { docker, gateway, aws, timestamp: ahora };
+  cache = { docker, gateway, web, aws, timestamp: ahora };
   return cache;
 }
 

@@ -72,7 +72,14 @@ export class AuthService {
     contrasena: string;
     rol: unknown;
     nombre?: string;
-  }): Promise<{ id: number; correo: string; rol: RolUsuario; nombre: string }> {
+  }): Promise<{
+    id: number;
+    correo: string;
+    rol: RolUsuario;
+    nombre: string;
+    activo: boolean;
+    creadoEn: Date;
+  }> {
     if (typeof datos?.correo !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(datos.correo)) {
       throw new BadRequestException('El correo es obligatorio y debe tener formato válido');
     }
@@ -99,7 +106,14 @@ export class AuthService {
         rol: datos.rol,
       },
     });
-    return { id: usuario.id, correo: usuario.correo, rol: usuario.rol, nombre: usuario.nombre };
+    return {
+      id: usuario.id,
+      correo: usuario.correo,
+      rol: usuario.rol,
+      nombre: usuario.nombre,
+      activo: usuario.activo,
+      creadoEn: usuario.creadoEn,
+    };
   }
 
   /** Listado paginado de usuarios (ADMIN). Nunca expone el hash de la contraseña. */
@@ -208,7 +222,7 @@ export class AuthService {
         expiraEn,
       },
     });
-    const base = this.config.obtener('FRONTED_URL').replace(/\/$/, '');
+    const base = this.config.obtener('FRONTEND_URL').replace(/\/$/, '');
     const enlace = `${base}/recuperar?token=${encodeURIComponent(token)}`;
     await this.eventos.emitirCorreoRecuperarContrasena(
       { correo: usuario.correo, enlace, expiraEn: expiraEn.toISOString() },

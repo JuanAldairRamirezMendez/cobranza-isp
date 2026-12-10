@@ -34,7 +34,7 @@ function crearServicio(usuario: unknown) {
   const config = {
     obtener: (clave: string) => {
       if (clave === 'JWT_SECRET') return 'x'.repeat(32);
-      if (clave === 'FRONTED_URL') return 'http://panel:8090';
+      if (clave === 'FRONTEND_URL') return 'http://panel:8443';
       return '1h';
     },
   };
@@ -218,7 +218,7 @@ describe('AuthService', () => {
     const [datos, corr] = eventos.emitirCorreoRecuperarContrasena.mock.calls[0];
     expect(corr).toBe('corr-1');
     expect(datos.correo).toBe('admin@test.pe');
-    expect(datos.enlace).toContain('http://panel:8090/recuperar?token=');
+    expect(datos.enlace).toContain('http://panel:8443/recuperar?token=');
     expect(new Date(datos.expiraEn).getTime()).toBeGreaterThan(Date.now());
   });
 

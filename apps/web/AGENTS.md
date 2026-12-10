@@ -5,7 +5,7 @@ React 19 + Vite + Tailwind CSS v4 proyecto frontend del sistema de cobranza ISP.
 ## Development Server
 
 ```
-npm run dev
+npm run dev -w apps/web        # desde la raíz del monorepo
 ```
 Servidor en `http://127.0.0.1:8443` por defecto. El frontend se conecta al gateway en `http://127.0.0.1:3100` (demo) o a la URL configurada en `VITE_API_URL`.
 
@@ -31,9 +31,17 @@ Servidor en `http://127.0.0.1:8443` por defecto. El frontend se conecta al gatew
 
 ## Dependencias por slice (estado actual)
 
-- W3: vite.config.ts sin Figma, proxy VITE_API_URL configurado.
-- W4: api/client.ts, types.ts, endpoints.ts conectados al backend real.
-- W5: páginas con datos reales (Dashboard, Clientes, Planes, Cobros, etc.).
+- W3: configuración de producción (Vite + Tailwind v4 sin Figma), workspace npm en la raíz y CI con build/typecheck del frontend.
+- W4: `src/api/` conectado al gateway real (Bearer, errores Nest, logout en 401) y login/recuperación contra `auth-service`.
+- W5: páginas con datos reales (Dashboard, Clientes, Planes, Cobros, Recordatorios, Reportes, Configuración); `data.ts` solo conserva utilidades y etiquetas.
+- W6: verificación punta a punta contra el gateway y PostgreSQL/RabbitMQ locales.
+
+## API
+
+La URL base se toma de `VITE_API_URL` (por defecto `http://127.0.0.1:3100`). El token JWT se guarda en
+`localStorage` bajo `netandes-token`. Un 401 en una llamada autenticada limpia la sesión y emite el
+evento `sessionexpired`; los errores de credenciales (login, cambio de contraseña) muestran el
+mensaje del backend sin cerrar la sesión.
 
 ## Styling
 
@@ -41,5 +49,5 @@ Tailwind CSS v4 a través del plugin `@tailwindcss/vite` en `vite.config.ts`.
 `src/index.css` importa Tailwind con `@import 'tailwindcss'`. Usar clases utility directamente en JSX.
 Capas global: `@layer base { ... }` para estilos de elemento, resets y defaults de `body`, `button`, `input`.
 
-Type-check: `npx tsc --noEmit` desde la raíz del monorepo.
+Type-check: `npm run typecheck -w apps/web` desde la raíz del monorepo.
 Build: `npm run build -w apps/web` o `npx vite build` dentro de `apps/web/`.

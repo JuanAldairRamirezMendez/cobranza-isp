@@ -4,6 +4,7 @@
   "description": "Monorepo para sistema de cobranza ISP",
   "workspaces": [
     "services/*",
+    "apps/*",
     "packages/*"
   ],
   "overrides": {

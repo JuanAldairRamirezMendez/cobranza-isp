@@ -14,3 +14,20 @@ model HealthCheck {
   timestamp DateTime @default(now())
   service   String
 }
+
+/// Bitácora centralizada de auditoría. El gateway es el único punto de entrada,
+/// así que registra cada request autenticado (o público) que lo atraviesa.
+model Auditoria {
+  id            Int      @id @default(autoincrement())
+  fecha         DateTime @default(now())
+  usuario       String   @default("anonimo")
+  rol           String?
+  metodo        String
+  ruta          String
+  estado        Int
+  ip            String?
+  correlationId String?
+
+  @@index([usuario])
+  @@index([fecha])
+}

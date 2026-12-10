@@ -18,8 +18,10 @@ export class ConfigService {
     }
     this.config['JWT_SECRET'] = secreto;
     this.config['JWT_EXPIRES_IN'] = process.env.JWT_EXPIRES_IN || '1h';
-    // Base del panel para construir el enlace de recuperación (sin barra final).
-    this.config['FRONTED_URL'] = process.env.FRONTED_URL || 'http://localhost:8090';
+    // Base del panel web para construir el enlace de recuperación (sin barra final).
+    // Se acepta FRONTED_URL (nombre con error tipográfico) por compatibilidad.
+    this.config['FRONTEND_URL'] =
+      process.env.FRONTEND_URL || process.env.FRONTED_URL || 'http://localhost:8443';
     this.config['RABBITMQ_URL'] = process.env.RABBITMQ_URL || 'amqp://guest:guest@localhost:5672';
   }
 
