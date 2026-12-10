@@ -118,32 +118,28 @@ export class PagosGatewayController {
   }
 }
 
+/**
+ * El historial de recordatorios vive en notificaciones-service (`GET /notificaciones`).
+ * Aquí solo se expone el disparador manual de la generación, que sí pertenece a
+ * cobranza-service (`POST /recordatorios/generar`).
+ */
 @Controller('recordatorios')
 export class RecordatoriosGatewayController {
   constructor(@Inject(ProxyHttpService) private readonly proxy: ProxyHttpService) {}
 
   @Roles('ADMIN', 'COBRANZA')
-  @Get()
-  async listar(
-    @Query('page') page?: string,
-    @Query('itemsPorPagina') itemsPorPagina?: string,
+  @Post('generar')
+  @HttpCode(200)
+  async generar(
+    @Body() cuerpo: { fecha?: string },
     @Headers('authorization') autorizacion?: string,
     @Req() req?: Request,
   ) {
-    const q = new URLSearchParams();
-    if (page) q.set('page', page);
-    if (itemsPorPagina) q.set('itemsPorPagina', itemsPorPagina);
-    const queryStr = q.toString() ? `?${q}` : '';
-    return this.proxy.solicitar(BASE, `/recordatorios${queryStr}`, { autorizacion, correlationId: req?.correlationId });
-  }
-
-  @Roles('ADMIN', 'COBRANZA')
-  @Get(':id')
-  async obtener(
-    @Param('id') id: string,
-    @Headers('authorization') autorizacion?: string,
-    @Req() req?: Request,
-  ) {
-    return this.proxy.solicitar(BASE, `/recordatorios/${id}`, { autorizacion, correlationId: req?.correlationId });
+    return this.proxy.solicitar(BASE, '/recordatorios/generar', {
+      method: 'POST',
+      body: cuerpo,
+      autorizacion,
+      correlationId: req?.correlationId,
+    });
   }
 }

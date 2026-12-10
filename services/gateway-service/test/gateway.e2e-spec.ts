@@ -110,4 +110,47 @@ describe('Gateway E2E', () => {
     expect(ultima?.metodo).toBe('GET');
     expect(ultima?.autorizacion).toBe(token);
   });
+
+  it('POST /recordatorios/generar -> enruta a cobranza-service', async () => {
+    const jwt = await import('jsonwebtoken');
+    const tokenValido = jwt.default.sign(
+      { sub: 1, rol: 'COBRANZA', correo: 'cobranza@andes.net' },
+      'clave_de_pruebas_jwt_minimo_32_caracteres_000',
+      { expiresIn: '1h' }
+    );
+    const res = await request(app.getHttpServer())
+      .post('/recordatorios/generar')
+      .set('Authorization', `Bearer ${tokenValido}`)
+      .send({});
+    expect(res.status).toBe(200);
+    const ultima = stub.llamadas.find(ll => ll.ruta === '/recordatorios/generar');
+    expect(ultima?.metodo).toBe('POST');
+  });
+
+  it('GET /recordatorios -> 404 (el historial vive en /notificaciones)', async () => {
+    const jwt = await import('jsonwebtoken');
+    const tokenValido = jwt.default.sign(
+      { sub: 1, rol: 'ADMIN', correo: 'admin@andes.net' },
+      'clave_de_pruebas_jwt_minimo_32_caracteres_000',
+      { expiresIn: '1h' }
+    );
+    const res = await request(app.getHttpServer())
+      .get('/recordatorios')
+      .set('Authorization', `Bearer ${tokenValido}`);
+    expect(res.status).toBe(404);
+  });
+
+  it('POST /recordatorios/generar sin rol valido -> 403', async () => {
+    const jwt = await import('jsonwebtoken');
+    const tokenValido = jwt.default.sign(
+      { sub: 1, rol: 'AUDITOR', correo: 'auditor@andes.net' },
+      'clave_de_pruebas_jwt_minimo_32_caracteres_000',
+      { expiresIn: '1h' }
+    );
+    const res = await request(app.getHttpServer())
+      .post('/recordatorios/generar')
+      .set('Authorization', `Bearer ${tokenValido}`)
+      .send({});
+    expect(res.status).toBe(403);
+  });
 });
