@@ -72,11 +72,19 @@ function ClienteModal({
         ? 'El RUC debe tener 11 dígitos.'
         : ''
   const nomErr = !form.nombres ? 'Ingrese los nombres completos.' : ''
+  const telErr =
+    form.telefono && !/^\d{9}$/.test(form.telefono)
+      ? 'El teléfono debe tener 9 dígitos (Perú).'
+      : ''
+  const correoErr =
+    form.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.correo)
+      ? 'Ingrese un correo electrónico válido.'
+      : ''
 
   const guardar = async (e: React.FormEvent) => {
     e.preventDefault()
     setTried(true)
-    if (docErr || nomErr) return
+    if (docErr || nomErr || telErr || correoErr) return
     setBusy(true)
     try {
       if (c) {
@@ -88,7 +96,14 @@ function ClienteModal({
           telefono: form.telefono,
           correo: form.correo,
         })
-        toast('success', 'Cliente actualizado correctamente')
+        if (form.planId) {
+          await crearContrato({
+            clienteId: c.id,
+            planId: Number(form.planId),
+            diaVencimiento: Number(form.diaVencimiento),
+          })
+        }
+        toast('success', form.planId ? 'Cliente actualizado y contrato asignado' : 'Cliente actualizado correctamente')
       } else {
         const creado = await crearCliente({
           tipoDocumento: form.tipoDocumento,
@@ -151,34 +166,47 @@ function ClienteModal({
           onChange={(e) => set('direccion', e.target.value)}
           placeholder="Av., número, distrito"
         />
-        <Field label="Teléfono" value={form.telefono} onChange={(e) => set('telefono', e.target.value)} inputMode="tel" />
-        <Field label="Correo electrónico" type="email" value={form.correo} onChange={(e) => set('correo', e.target.value)} />
-        {!c && (
-          <>
-            <Select label="Plan (opcional)" value={form.planId} onChange={(e) => set('planId', e.target.value)}>
-              <option value="">Sin contrato por ahora</option>
-              {planes
-                .filter((p) => p.activo)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nombre} · S/ {p.precioMensual}
-                  </option>
-                ))}
-            </Select>
-            <Select
-              label="Día de vencimiento"
-              value={form.diaVencimiento}
-              onChange={(e) => set('diaVencimiento', e.target.value)}
-              disabled={!form.planId}
-            >
-              {[5, 10, 15, 20, 25, 30].map((d) => (
-                <option key={d} value={d}>
-                  Día {d} de cada mes
-                </option>
-              ))}
-            </Select>
-          </>
-        )}
+        <Field
+          label="Teléfono"
+          value={form.telefono}
+          onChange={(e) => set('telefono', e.target.value.replace(/\D/g, '').slice(0, 9))}
+          error={tried || form.telefono ? telErr : ''}
+          inputMode="numeric"
+          maxLength={9}
+          pattern="\d{9}"
+          placeholder="9XXXXXXXX"
+        />
+        <Field
+          label="Correo electrónico"
+          type="email"
+          value={form.correo}
+          onChange={(e) => set('correo', e.target.value.trim())}
+          error={tried || form.correo ? correoErr : ''}
+          pattern="^[^\s@]+@[^\s@]+\.[^\s@]+$"
+          placeholder="cliente@correo.com"
+        />
+        <Select label={c ? 'Asignar nuevo plan (opcional)' : 'Plan (opcional)'} value={form.planId} onChange={(e) => set('planId', e.target.value)}>
+          <option value="">Sin contrato por ahora</option>
+          {planes
+            .filter((p) => p.activo)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre} · S/ {p.precioMensual}
+              </option>
+            ))}
+        </Select>
+        <Select
+          label="Día de vencimiento"
+          value={form.diaVencimiento}
+          onChange={(e) => set('diaVencimiento', e.target.value)}
+          disabled={!form.planId}
+        >
+          {[5, 10, 15, 20, 25, 30].map((d) => (
+            <option key={d} value={d}>
+              Día {d} de cada mes
+            </option>
+          ))}
+        </Select>
         <div className="sm:col-span-2 flex justify-end gap-2 border-t border-line pt-4">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancelar

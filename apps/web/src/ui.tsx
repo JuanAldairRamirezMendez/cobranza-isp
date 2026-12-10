@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react'
+import { createPortal } from 'react-dom'
 
 const P: Record<string, string> = {
   home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
@@ -138,7 +139,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
     document.addEventListener('keydown', key)
     return () => { document.removeEventListener('keydown', key); prev?.focus() }
   }, [])
-  return (
+  const contenido = (
     <div className="fixed inset-0 z-50 grid place-items-start justify-items-center overflow-y-auto bg-slate-900/60 p-4 sm:py-12 anim-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className={cx('w-full rounded-lg bg-surface shadow-lg anim-modal', wide ? 'max-w-3xl' : 'max-w-xl')}>
         <div className="flex items-center justify-between border-b border-line px-6 py-4"><h2 className="text-xl font-semibold">{title}</h2><IconButton n="x" label="Cerrar" onClick={onClose} /></div>
@@ -146,6 +147,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
       </div>
     </div>
   )
+  return typeof document !== 'undefined' ? createPortal(contenido, document.body) : contenido
 }
 export function Tabs({ tabs, value, onChange }: { tabs: { id: string; label: string }[]; value: string; onChange: (v: string) => void }) {
   return (

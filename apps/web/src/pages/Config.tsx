@@ -177,12 +177,14 @@ function UsuarioModal({
       title={usuario ? `Redefinir contraseña · ${usuario.correo}` : 'Nuevo usuario'}
       onClose={onClose}
     >
-      <form noValidate onSubmit={guardar} className="space-y-4">
+      <form noValidate autoComplete="off" onSubmit={guardar} className="space-y-4">
         {!esReset && (
           <>
             <Field
               label="Correo electrónico"
+              name="nuevo-usuario-correo"
               type="email"
+              autoComplete="off"
               value={correo}
               onChange={(e) => setCorreo(e.target.value)}
               error={tried ? errCorreo : ''}
@@ -190,6 +192,8 @@ function UsuarioModal({
             />
             <Field
               label="Nombre"
+              name="nuevo-usuario-nombre"
+              autoComplete="off"
               value={nombre}
               onChange={(e) => setNombre(e.target.value)}
               placeholder="Nombre visible (opcional)"
