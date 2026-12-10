@@ -10,16 +10,15 @@
 
 | Servicio Railway | Aplicación | Dockerfile | Puerto interno | Base de datos | Expuesto |
 |------------------|------------|------------|----------------|---------------|----------|
-| `gateway-service` | Gateway (punto de entrada) | `apps/gateway-service/Dockerfile` | `3000` | — (su schema Prisma no se usa) | **Sí** |
-| `auth-service` | Usuarios, login y roles | `apps/auth-service/Dockerfile` | `3002` | `auth` | No |
-| `clientes-service` | Planes, clientes y contratos | `apps/clientes-service/Dockerfile` | `3003` | `clientes` | No |
-| `cobranza-service` | Cobros, pagos y recordatorios | `apps/cobranza-service/Dockerfile` | `3005` | `cobranza_svc` | No |
-| `notificaciones-service` | Consumidor RabbitMQ + recordatorios | `apps/notificaciones-service/Dockerfile` | `3001` | `notificaciones` | No |
-| `monolito` | Legacy (FK de Pago/Auditoría) | `apps/monolito/Dockerfile` | `3000` | `cobranza` | No |
+| `gateway-service` | Gateway (punto de entrada) | `services/gateway-service/Dockerfile` | `3000` | — (su schema Prisma no se usa) | **Sí** |
+| `auth-service` | Usuarios, login y roles | `services/auth-service/Dockerfile` | `3002` | `auth` | No |
+| `clientes-service` | Planes, clientes y contratos | `services/clientes-service/Dockerfile` | `3003` | `clientes` | No |
+| `cobranza-service` | Cobros, pagos y recordatorios | `services/cobranza-service/Dockerfile` | `3005` | `cobranza_svc` | No |
+| `notificaciones-service` | Consumidor RabbitMQ + recordatorios | `services/notificaciones-service/Dockerfile` | `3001` | `notificaciones` | No |
 | `rabbitmq` | Broker de eventos | imagen oficial | `5672` | — | No |
 | `Postgres` | 5 bases lógicas | plugin de Railway | `5432` | ver abajo | No |
 
-**Bases lógicas** (una instancia Postgres, 5 bases): `auth`, `clientes`, `cobranza_svc`, `notificaciones`, `cobranza`.
+**Bases lógicas** (una instancia Postgres, 5 bases): `auth`, `clientes`, `cobranza_svc`, `notificaciones`, `gateway`.
 
 > `gateway-service` **no necesita base de datos**: su `/health` es estático y su código no importa Prisma. Su `prisma/schema.prisma` queda solo como referencia histórica.
 
@@ -27,20 +26,19 @@
 
 ## 2. Punto clave del monorepo (léelo antes de crear servicios)
 
-Los Dockerfiles del repositorio están escritos para que el **contexto de build sea la raíz del monorepo** (hacen `COPY package.json package-lock.json ./`, `COPY apps/.../package.json ...`, `RUN npm ci`).
+Los Dockerfiles del repositorio están escritos para que el **contexto de build sea la raíz del monorepo** (hacen `COPY package.json package-lock.json ./`, `COPY services/.../package.json ...`, `RUN npm ci`).
 
 Por eso, en Railway:
 
 - **Root Directory: déjalo VACÍO** (raíz del repo) en **todos** los servicios.
 - Elige **Builder: Dockerfile** y define **Dockerfile Path** por servicio:
-  - `apps/gateway-service/Dockerfile`
-  - `apps/auth-service/Dockerfile`
-  - `apps/clientes-service/Dockerfile`
-  - `apps/cobranza-service/Dockerfile`
-  - `apps/notificaciones-service/Dockerfile`
-  - `apps/monolito/Dockerfile`
+  - `services/gateway-service/Dockerfile`
+  - `services/auth-service/Dockerfile`
+  - `services/clientes-service/Dockerfile`
+  - `services/cobranza-service/Dockerfile`
+  - `services/notificaciones-service/Dockerfile`
 
-> ⚠️ Si pones `Root Directory = apps/auth-service`, el `COPY package.json` fallará porque el lockfile y los `package.json` de los workspaces viven en la raíz.
+> ⚠️ Si pones `Root Directory = services/auth-service`, el `COPY package.json` fallará porque el lockfile y los `package.json` de los workspaces viven en la raíz.
 > El `Dockerfile Path` sí es relativo a la raíz del repositorio.
 
 No necesitas `Build Command` ni `Start Command` personalizados: los Dockerfiles ya ejecutan `npm ci`, el build del workspace, `prisma generate` cuando corresponde y arrancan con `node dist/main.js` (los servicios con DB aplican `prisma migrate deploy` en el `CMD`).
@@ -64,7 +62,7 @@ Para **cada** servicio de la tabla:
    - **Branch**: `main`
 3. **Settings → Build**
    - **Builder**: `Dockerfile`
-   - **Dockerfile Path**: el de la tabla (ej. `apps/auth-service/Dockerfile`)
+   - **Dockerfile Path**: el de la tabla (ej. `services/auth-service/Dockerfile`)
    - **Watch Paths** (opcional, recomendado): ver §7
 4. **Settings → Deploy**
    - **Healthcheck Path**: `/health` (notificaciones: `/notificaciones`)
@@ -98,13 +96,13 @@ CREATE DATABASE auth;
 CREATE DATABASE clientes;
 CREATE DATABASE cobranza_svc;
 CREATE DATABASE notificaciones;
-CREATE DATABASE cobranza;
+CREATE DATABASE gateway;
 \q
 ```
 
 > La base por defecto del plugin suele llamarse `railway`; no la uses para la aplicación.
 
-### Alternativa: 6 plugins Postgres independientes
+### Alternativa: 5 plugins Postgres independientes
 
 Si prefieres no crear bases manualmente, crea **5 instancias Postgres** (`Postgres-Auth`, `Postgres-Clientes`, …) y linkea cada una a su servicio. Railway inyectará `DATABASE_URL` automáticamente. Es más simple, pero consume más recursos/costo.
 
@@ -138,11 +136,11 @@ Railway permite referenciar variables de otro servicio con la sintaxis `${{Nombr
 | Variable | Valor | Servicios |
 |----------|-------|-----------|
 | `NODE_ENV` | `production` | todos |
-| `JWT_SECRET` | ≥ 32 caracteres (`openssl rand -base64 32`) | gateway, auth, clientes, cobranza, monolito |
-| `JWT_EXPIRES_IN` | `1h` | gateway, auth, clientes, cobranza, monolito |
-| `INTERNO_TOKEN` | ≥ 32 caracteres (`openssl rand -base64 32`) | gateway, clientes, cobranza, monolito |
-| `RABBITMQ_URL` | `amqp://cobranza:<password>@rabbitmq.railway.internal:5672` | clientes, cobranza, notificaciones, monolito |
-| `DATABASE_URL` | ver §6.3 | auth, clientes, cobranza, notificaciones, monolito |
+| `JWT_SECRET` | ≥ 32 caracteres (`openssl rand -base64 32`) | gateway, auth, clientes, cobranza |
+| `JWT_EXPIRES_IN` | `1h` | gateway, auth, clientes, cobranza |
+| `INTERNO_TOKEN` | ≥ 32 caracteres (`openssl rand -base64 32`) | gateway, clientes, cobranza |
+| `RABBITMQ_URL` | `amqp://cobranza:<password>@rabbitmq.railway.internal:5672` | clientes, cobranza, notificaciones |
+| `DATABASE_URL` | ver §6.3 | auth, clientes, cobranza, notificaciones |
 
 > No commitees estos valores. Usa **Variables** del dashboard (cifradas en reposo) o **Shared Variables** del proyecto.
 
@@ -199,20 +197,6 @@ DATABASE_URL=postgresql://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postg
 RABBITMQ_URL=amqp://cobranza:<password>@rabbitmq.railway.internal:5672
 ```
 
-#### `monolito` (legacy)
-```
-PORT=3000
-DATABASE_URL=postgresql://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/cobranza
-JWT_SECRET=...
-JWT_EXPIRES_IN=1h
-INTERNO_TOKEN=...
-AUTH_SERVICE_URL=http://auth-service.railway.internal:3002
-CLIENTES_SERVICE_URL=http://clientes-service.railway.internal:3003
-COBRANZA_SERVICE_URL=http://cobranza-service.railway.internal:3005
-NOTIFICACIONES_SERVICE_URL=http://notificaciones-service.railway.internal:3001
-RABBITMQ_URL=amqp://cobranza:<password>@rabbitmq.railway.internal:5672
-```
-
 ### 6.3 Sobre `DATABASE_URL`
 
 Con **una sola instancia Postgres**, las referencias `${{Postgres.PGHOST}}`, `${{Postgres.PGPORT}}`, `${{Postgres.PGUSER}}` y `${{Postgres.PGPASSWORD}}` las resuelve Railway. Solo cambia el nombre de la base al final (`/auth`, `/clientes`, …).
@@ -227,18 +211,17 @@ DATABASE_URL=${{Postgres-Auth.DATABASE_URL}}
 
 ## 7. Watch Paths (evitar rebuilds innecesarios)
 
-Como el contexto de build es la raíz, cualquier commit podría redeployar los 6 servicios. Configura en **Settings → Build → Watch Paths** (patrones estilo gitignore) algo como:
+Como el contexto de build es la raíz, cualquier commit podría redeployar los 5 servicios. Configura en **Settings → Build → Watch Paths** (patrones estilo gitignore) algo como:
 
 | Servicio | Included Paths |
 |----------|----------------|
-| `gateway-service` | `apps/gateway-service/**`, `package.json`, `package-lock.json`, `scripts/**` |
-| `auth-service` | `apps/auth-service/**`, `package.json`, `package-lock.json`, `scripts/**` |
-| `clientes-service` | `apps/clientes-service/**`, `packages/eventos/**`, `package.json`, `package-lock.json`, `scripts/**` |
-| `cobranza-service` | `apps/cobranza-service/**`, `packages/eventos/**`, `package.json`, `package-lock.json`, `scripts/**` |
-| `notificaciones-service` | `apps/notificaciones-service/**`, `packages/eventos/**`, `package.json`, `package-lock.json`, `scripts/**` |
-| `monolito` | `apps/monolito/**`, `packages/eventos/**`, `package.json`, `package-lock.json`, `scripts/**` |
+| `gateway-service` | `services/gateway-service/**`, `package.json`, `package-lock.json`, `scripts/**` |
+| `auth-service` | `services/auth-service/**`, `package.json`, `package-lock.json`, `scripts/**` |
+| `clientes-service` | `services/clientes-service/**`, `packages/eventos/**`, `package.json`, `package-lock.json`, `scripts/**` |
+| `cobranza-service` | `services/cobranza-service/**`, `packages/eventos/**`, `package.json`, `package-lock.json`, `scripts/**` |
+| `notificaciones-service` | `services/notificaciones-service/**`, `packages/eventos/**`, `package.json`, `package-lock.json`, `scripts/**` |
 
-Añade también `apps/<servicio>/**` de los demás a **Ignored Paths** si Railway lo solicita.
+Añade también `services/<servicio>/**` de los demás a **Ignored Paths** si Railway lo solicita.
 
 ---
 
@@ -259,7 +242,7 @@ Flujo recomendado: trabajar en `dev` → PR a `main` → CI verde → Railway de
 1. `Postgres` (crear y luego las 5 bases lógicas).
 2. `rabbitmq` (con volumen).
 3. `auth-service` y `clientes-service` (pueden ir en paralelo).
-4. `cobranza-service`, `notificaciones-service`, `monolito`.
+4. `cobranza-service`, `notificaciones-service`.
 5. `gateway-service` (último; depende de las URLs privadas de los demás).
 
 Cada servicio con DB aplica sus migraciones al arrancar (`prisma migrate deploy` en el `CMD` del Dockerfile). No escales a más de 1 réplica durante el primer deploy para evitar migraciones concurrentes.
@@ -323,9 +306,8 @@ Los logs son **JSON estructurados (pino)** en producción.
 
 Railway cobra por uso (CPU/RAM) además del plan. Referencia con plan Hobby (~$5/mes de crédito):
 
-- 6 servicios Node pequeños + RabbitMQ + Postgres: el consumo depende del tráfico.
+- 5 servicios Node pequeños + RabbitMQ + Postgres: el consumo depende del tráfico.
 - Para el caso de estudio (bajo tráfico) suele bastar el crédito del plan; monitorea **Usage** en el dashboard.
-- Alternativa de ahorro: detener `monolito` cuando ya no se necesite y escalar solo el gateway.
 
 ---
 

@@ -24,4 +24,4 @@ export JWT_SECRET INTERNO_TOKEN
 
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-cobranza-isp}"
 
-docker compose --env-file .env -f docker-compose.yml -f docker-compose.demo.yml down
+docker compose --env-file .env -f docker-compose.yml -f infra/compose/docker-compose.demo.yml down

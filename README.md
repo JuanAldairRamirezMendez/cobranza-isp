@@ -99,7 +99,7 @@ nohup ./scripts/demo-aws/levantar.sh > /tmp/demo.log 2>&1 &
 ```
 
 **Lo que hace `levantar.sh`:**
-1. `docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --build`
+1. `docker compose -f docker-compose.yml -f infra/compose/docker-compose.demo.yml up -d --build`
 2. Espera health checks (DB, RabbitMQ, Emulator, Gateway, 4 microservicios)
 3. `aprovisionar.mjs` → Crea bucket S3, identidades SES, secreto Secrets Manager
 4. `flujo-demo.mjs` → Plan → Cliente → Contrato → Cobros → Pago → Recordatorios
@@ -158,7 +158,7 @@ nohup ./scripts/demo-aws/panel.sh > /tmp/panel.log 2>&1 &
 npm ci
 
 # Desarrollo con Docker (recomendado, parity con prod)
-docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d
+docker compose -f docker-compose.yml -f infra/compose/docker-compose.demo.yml up -d
 
 # Desarrollo sin Docker (requiere Postgres 16 y RabbitMQ locales)
 npm run start:dev           # monolito (legacy proxy) en :3000
@@ -206,20 +206,20 @@ npm run test:e2e:gateway
 
 | Servicio | Dockerfile | Healthcheck | Puerto Interno |
 |----------|------------|-------------|----------------|
-| `gateway` | `apps/gateway-service/Dockerfile` | `/health` | 3000 |
-| `auth` | `apps/auth-service/Dockerfile` | `/health` | 3000 (fijo 3002 en compose) |
-| `clientes` | `apps/clientes-service/Dockerfile` | `/health` | 3000 (fijo 3001) |
-| `cobranza` | `apps/cobranza-service/Dockerfile` | `/health` | 3000 (fijo 3005) |
-| `notificaciones` | `apps/notificaciones-service/Dockerfile` | `/notificaciones` | 3000 (fijo 3003) |
+| `gateway` | `services/gateway-service/Dockerfile` | `/health` | 3000 |
+| `auth` | `services/auth-service/Dockerfile` | `/health` | 3000 (fijo 3002 en compose) |
+| `clientes` | `services/clientes-service/Dockerfile` | `/health` | 3000 (fijo 3001) |
+| `cobranza` | `services/cobranza-service/Dockerfile` | `/health` | 3000 (fijo 3005) |
+| `notificaciones` | `services/notificaciones-service/Dockerfile` | `/notificaciones` | 3000 (fijo 3003) |
 
 **Config clave en Railway:**
 - **Builder:** Dockerfile (contexto raíz del repo)
 - **Healthcheck Path:** según tabla
-- **Variables:** ver `.env.example` + [`DEPLOY-RAILWAY.md`](DEPLOY-RAILWAY.md)
+- **Variables:** ver `.env.example` + [`docs/deploy/railway.md`](docs/deploy/railway.md)
 - **Dominio público:** solo en `gateway`; resto internos
 - **Réplicas:** 1 (cron jobs y consumidores no son multi-réplica)
 
-> **Ver guía completa:** [`DEPLOY-RAILWAY.md`](DEPLOY-RAILWAY.md)
+> **Ver guía completa:** [`docs/deploy/railway.md`](docs/deploy/railway.md)
 
 ---
 
@@ -227,28 +227,37 @@ npm run test:e2e:gateway
 
 ```
 cobranza-isp/
+├── services/                 # Microservicios backend (NestJS)
+│   ├── gateway-service/       # Entry point, JWT, routing
+│   ├── auth-service/          # Users, login, roles, JWT
+│   ├── clientes-service/      # Plans, clients, contracts
+│   ├── cobranza-service/      # Charges, payments, reminders
+│   └── notificaciones-service/ # Email/S3/SES, RabbitMQ consumer
 ├── apps/
-│   ├── gateway-service/      # Entry point, JWT, routing
-│   ├── auth-service/         # Users, login, roles, JWT
-│   ├── clientes-service/     # Plans, clients, contracts
-│   ├── cobranza-service/     # Charges, payments, reminders
-│   ├── notificaciones-service/ # Email/S3/SES, RabbitMQ consumer
-│   └── monolito/             # Legacy proxy (M5 deprecated)
-├── packages/                 # Shared libs (@cobranza/*)
+│   └── web/                   # Frontend Vite/React (work in progress)
+├── packages/                  # Shared libs (@cobranza/*)
+├── infra/
+│   ├── compose/
+│   │   └── docker-compose.demo.yml # Overlay: AWS Emulator + DEMO_AWS
+│   └── docker/
+│       ├── aws-emulator/      # Build AWS Emulator (Docker)
+│       └── init-db.sql        # Crea las 5 bases lógicas al inicializar
 ├── scripts/
 │   └── demo-aws/             # M8 Demo: levantar, panel, verificar...
-├── docker-compose.yml        # Base stack (6 svc + DB + RabbitMQ)
-├── docker-compose.demo.yml   # Overlay: AWS Emulator + DEMO_AWS
+├── docker-compose.yml        # Base stack (5 svc + DB + RabbitMQ)
 ├── .env.example              # Documented env vars
 ├── .nvmrc                    # Node 22
 ├── package.json              # Workspaces + root scripts
-├── prisma.config.ts          # Prisma 7.10 config
 └── docs/
+    ├── README.md             # Índice de documentación
     ├── URLS-Y-ACCESOS.md     # All URLs, ports, cURL, credentials
     ├── GUIA-SETUP-COLEGA.md  # Setup guide for team members
-    ├── DEMO-AWS.md           # M8 Demo technical details
-    ├── DEPLOY-RAILWAY.md     # Railway deployment guide
-    └── PLAN-REV2.md          # Microservices architecture (M0-M8)
+    ├── build-log.md          # Historial y decisiones de build
+    ├── deploy/
+    │   ├── railway.md        # Railway deployment guide
+    │   └── aws-demo.md       # M8 Demo technical details
+    └── planning/
+        └── plan-rev2.md      # Microservices architecture (M0-M8)
 ```
 
 ---
@@ -325,9 +334,9 @@ git push origin feature/mi-tarea
 |---------|-------------|
 | [`docs/URLS-Y-ACCESOS.md`](docs/URLS-Y-ACCESOS.md) | **Todas las URLs, puertos, credenciales, cURL de prueba** |
 | [`docs/GUIA-SETUP-COLEGA.md`](docs/GUIA-SETUP-COLEGA.md) | **Setup paso a paso para nuevos integrantes** |
-| [`DEMO-AWS.md`](DEMO-AWS.md) | Detalle técnico M8: emulador, limitaciones, troubleshooting |
-| [`DEPLOY-RAILWAY.md`](DEPLOY-RAILWAY.md) | Despliegue producción en Railway |
-| [`PLAN-REV2.md`](PLAN-REV2.md) | Arquitectura microservicios fases M0–M8 |
+| [`docs/deploy/aws-demo.md`](docs/deploy/aws-demo.md) | Detalle técnico M8: emulador, limitaciones, troubleshooting |
+| [`docs/deploy/railway.md`](docs/deploy/railway.md) | Despliegue producción en Railway |
+| [`docs/planning/plan-rev2.md`](docs/planning/plan-rev2.md) | Arquitectura microservicios fases M0–M8 |
 | [`AGENTS.md`](AGENTS.md) | Reglas de ingeniería, convenciones, decisiones |
 
 ---

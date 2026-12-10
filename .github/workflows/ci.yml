@@ -51,11 +51,11 @@ jobs:
 
       - name: Generar clientes Prisma por servicio (outputs separados)
         run: |
-          npx prisma generate --schema apps/auth-service/prisma/schema.prisma
-          npx prisma generate --schema apps/clientes-service/prisma/schema.prisma
-          npx prisma generate --schema apps/cobranza-service/prisma/schema.prisma
-          npx prisma generate --schema apps/notificaciones-service/prisma/schema.prisma
-          npx prisma generate --schema apps/gateway-service/prisma/schema.prisma
+          npx prisma generate --schema services/auth-service/prisma/schema.prisma
+          npx prisma generate --schema services/clientes-service/prisma/schema.prisma
+          npx prisma generate --schema services/cobranza-service/prisma/schema.prisma
+          npx prisma generate --schema services/notificaciones-service/prisma/schema.prisma
+          npx prisma generate --schema services/gateway-service/prisma/schema.prisma
 
       - name: Build (eventos + auth + clientes + cobranza + notificaciones + gateway)
         run: |
@@ -64,11 +64,11 @@ jobs:
 
       - name: Prisma validate (todos los servicios)
         run: |
-          npx prisma validate --schema apps/auth-service/prisma/schema.prisma
-          npx prisma validate --schema apps/clientes-service/prisma/schema.prisma
-          npx prisma validate --schema apps/cobranza-service/prisma/schema.prisma
-          npx prisma validate --schema apps/notificaciones-service/prisma/schema.prisma
-          npx prisma validate --schema apps/gateway-service/prisma/schema.prisma
+          npx prisma validate --schema services/auth-service/prisma/schema.prisma
+          npx prisma validate --schema services/clientes-service/prisma/schema.prisma
+          npx prisma validate --schema services/cobranza-service/prisma/schema.prisma
+          npx prisma validate --schema services/notificaciones-service/prisma/schema.prisma
+          npx prisma validate --schema services/gateway-service/prisma/schema.prisma
 
       - name: Pruebas unitarias
         run: |
@@ -95,7 +95,7 @@ jobs:
           "
 
       - name: Aplicar migraciones de auth para e2e
-        working-directory: apps/auth-service
+        working-directory: services/auth-service
         env:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/auth
         run: npx prisma migrate deploy
@@ -106,7 +106,7 @@ jobs:
         run: npm run test:e2e:auth
 
       - name: Aplicar migraciones de clientes para e2e
-        working-directory: apps/clientes-service
+        working-directory: services/clientes-service
         env:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/clientes
         run: npx prisma migrate deploy
@@ -117,7 +117,7 @@ jobs:
         run: npm run test:e2e:clientes
 
       - name: Aplicar migraciones de cobranza para e2e
-        working-directory: apps/cobranza-service
+        working-directory: services/cobranza-service
         env:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/cobranza_svc
         run: npx prisma migrate deploy
@@ -128,7 +128,7 @@ jobs:
         run: npm run test:e2e:cobranza
 
       - name: Aplicar migraciones de notificaciones para e2e
-        working-directory: apps/notificaciones-service
+        working-directory: services/notificaciones-service
         env:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/notificaciones
         run: npx prisma migrate deploy
@@ -139,7 +139,7 @@ jobs:
         run: npm run test:e2e:notificaciones
 
       - name: Aplicar migraciones de gateway para e2e
-        working-directory: apps/gateway-service
+        working-directory: services/gateway-service
         env:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/gateway
         run: npx prisma migrate deploy
@@ -156,11 +156,11 @@ jobs:
         if: always()
         run: |
           npm audit --json > audit-root.json 2>&1 || true
-          npm audit --prefix apps/notificaciones-service --json > audit-notif.json 2>&1 || true
-          npm audit --prefix apps/gateway-service --json > audit-gateway.json 2>&1 || true
-          npm audit --prefix apps/auth-service --json > audit-auth.json 2>&1 || true
-          npm audit --prefix apps/clientes-service --json > audit-clientes.json 2>&1 || true
-          npm audit --prefix apps/cobranza-service --json > audit-cobranza.json 2>&1 || true
+          npm audit --prefix services/notificaciones-service --json > audit-notif.json 2>&1 || true
+          npm audit --prefix services/gateway-service --json > audit-gateway.json 2>&1 || true
+          npm audit --prefix services/auth-service --json > audit-auth.json 2>&1 || true
+          npm audit --prefix services/clientes-service --json > audit-clientes.json 2>&1 || true
+          npm audit --prefix services/cobranza-service --json > audit-cobranza.json 2>&1 || true
           echo "Audit completado (reporte en artefactos)."
 
       - name: Subir reportes de audit como artefacto

@@ -6,7 +6,7 @@
 services:
   aws-emulator:
     build:
-      context: ./docker/aws-emulator
+      context: ../docker/aws-emulator
     image: cobranza/aws-emulator:local
     # Telemetría apagada: la demo no debe enviar datos a AWS.
     command: ["--telemetry", "off"]

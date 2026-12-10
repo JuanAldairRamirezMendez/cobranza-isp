@@ -238,4 +238,4 @@ node scripts/demo-aws/verificar.mjs
 
 ---
 
-> **Documento generado automáticamente** — Mantener sincronizado con `docker-compose.yml`, `docker-compose.demo.yml`, `.env.example` y scripts en `scripts/demo-aws/`.
+> **Documento generado automáticamente** — Mantener sincronizado con `docker-compose.yml`, `infra/compose/docker-compose.demo.yml`, `.env.example` y scripts en `scripts/demo-aws/`.
