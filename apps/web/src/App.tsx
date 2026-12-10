@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Icon, IconButton, ToastProvider, cx, useToast } from './ui'
 import { ROLES, type RutaNav } from './data'
 import type { Perfil } from './api/types'
-import { fetchPerfil, hayToken, login, logout } from './api'
+import { fetchPerfil, login, logout, registrarCuenta } from './api'
 import Auth from './pages/Auth'
 import Dashboard from './pages/Dashboard'
 import Clientes from './pages/Clientes'
@@ -29,10 +29,6 @@ export default function App() {
   useEffect(() => {
     let activo = true
     const restaurar = async () => {
-      if (!hayToken()) {
-        if (activo) setCargando(false)
-        return
-      }
       try {
         const p = await fetchPerfil()
         if (activo) setPerfil(p)
@@ -51,14 +47,28 @@ export default function App() {
     }
   }, [])
 
-  const handleLogin = async (correo: string, contrasena: string) => {
-    await login(correo, contrasena)
+  const handleLogin = async (
+    correo: string,
+    contrasena: string,
+    codigoMfa?: string,
+  ): Promise<{ requiereMfa?: boolean }> => {
+    const res = await login(correo, contrasena, codigoMfa)
+    if (res.requiereMfa) {
+      return { requiereMfa: true }
+    }
+    const p = await fetchPerfil()
+    setPerfil(p)
+    return {}
+  }
+
+  const handleRegister = async (nombre: string, correo: string, contrasena: string) => {
+    await registrarCuenta(nombre, correo, contrasena)
     const p = await fetchPerfil()
     setPerfil(p)
   }
 
   const handleLogout = () => {
-    logout()
+    void logout()
     setPerfil(null)
   }
 
@@ -73,7 +83,7 @@ export default function App() {
       {perfil ? (
         <Shell perfil={perfil} onLogout={handleLogout} />
       ) : (
-        <Auth onLogin={handleLogin} />
+        <Auth onLogin={handleLogin} onRegister={handleRegister} />
       )}
     </ToastProvider>
   )

@@ -16,6 +16,7 @@ export interface Perfil {
   id: number
   correo: string
   rol: Rol
+  mfaHabilitado?: boolean
 }
 
 export interface Usuario {

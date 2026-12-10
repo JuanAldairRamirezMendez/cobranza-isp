@@ -19,8 +19,11 @@ import {
 import { ROLES, fechaCorta, type RutaNav } from '../data'
 import type { Perfil, Rol, Usuario } from '../api/types'
 import {
+  activarMfa,
   cambiarContrasena,
+  configurarMfa,
   crearUsuario,
+  desactivarMfa,
   listarUsuarios,
   redefinirContrasenaUsuario,
 } from '../api'
@@ -324,6 +327,122 @@ function Usuarios() {
   )
 }
 
+function TarjetaMfa({ perfil }: { perfil: Perfil }) {
+  const toast = useToast()
+  const [habilitado, setHabilitado] = useState(Boolean(perfil.mfaHabilitado))
+  const [setup, setSetup] = useState<{ secreto: string; otpauthUrl: string } | null>(null)
+  const [codigo, setCodigo] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const iniciarConfig = async () => {
+    setBusy(true)
+    try {
+      const res = await configurarMfa()
+      setSetup(res)
+      setCodigo('')
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'No se pudo iniciar MFA')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmarActivacion = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await activarMfa(codigo.trim())
+      setHabilitado(true)
+      setSetup(null)
+      setCodigo('')
+      toast('success', 'MFA TOTP activado en su cuenta')
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Código inválido')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmarDesactivacion = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await desactivarMfa(codigo.trim())
+      setHabilitado(false)
+      setCodigo('')
+      toast('success', 'MFA desactivado')
+    } catch (err) {
+      toast('error', err instanceof Error ? err.message : 'Código inválido')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Card className="space-y-4 p-5 lg:col-span-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Autenticación multifactor (TOTP)</h2>
+          <p className="text-sm text-muted">
+            Proteja su cuenta con códigos de 6 dígitos (Google Authenticator, Authy o 1Password).
+          </p>
+        </div>
+        <Badge tone={habilitado ? 'success' : 'neutral'}>
+          {habilitado ? 'Activo' : 'Inactivo'}
+        </Badge>
+      </div>
+
+      {!habilitado && !setup && (
+        <Button variant="secondary" loading={busy} onClick={iniciarConfig}>
+          Configurar MFA
+        </Button>
+      )}
+
+      {!habilitado && setup && (
+        <form onSubmit={confirmarActivacion} className="space-y-3 rounded-md border border-line p-4">
+          <p className="text-sm">
+            Agregue esta clave secreta en su aplicación autenticadora:
+          </p>
+          <p className="rounded bg-surface2 px-3 py-2 font-mono text-sm select-all">
+            {setup.secreto}
+          </p>
+          <p className="break-all font-mono text-xs text-muted">{setup.otpauthUrl}</p>
+          <div className="flex flex-wrap items-end gap-3">
+            <Field
+              label="Código de verificación (6 dígitos)"
+              placeholder="123456"
+              value={codigo}
+              onChange={(e) => setCodigo(e.target.value)}
+              required
+            />
+            <Button type="submit" loading={busy}>
+              Activar MFA
+            </Button>
+            <Button type="button" variant="secondary" onClick={() => setSetup(null)}>
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      )}
+
+      {habilitado && (
+        <form onSubmit={confirmarDesactivacion} className="flex flex-wrap items-end gap-3">
+          <Field
+            label="Código TOTP para desactivar"
+            placeholder="123456"
+            value={codigo}
+            onChange={(e) => setCodigo(e.target.value)}
+            required
+          />
+          <Button type="submit" variant="secondary" loading={busy}>
+            Desactivar MFA
+          </Button>
+        </form>
+      )}
+    </Card>
+  )
+}
+
 export default function Config({ perfil }: { perfil: Perfil }) {
   const admin = perfil.rol === 'ADMIN'
   const [tab, setTab] = useState('perfil')
@@ -403,17 +522,7 @@ export default function Config({ perfil }: { perfil: Perfil }) {
                 </table>
               </div>
             </Card>
-            <Card className="p-5 lg:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-semibold">Autenticación multifactor</h2>
-                  <p className="text-sm text-muted">
-                    El backend no expone MFA en esta versión.
-                  </p>
-                </div>
-                <Badge tone="neutral">No disponible</Badge>
-              </div>
-            </Card>
+            <TarjetaMfa perfil={perfil} />
           </div>
         )}
       </TabPanel>

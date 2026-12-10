@@ -14,6 +14,7 @@ import { ConfigService } from '../config/config.service.js';
 import { EventosService } from '../eventos/eventos.service.js';
 import { verificarContrasena, hashearContrasena } from './password.util.js';
 import { esRolValido } from './roles.util.js';
+import { generarOtpAuthUrl, generarSecretoBase32, verificarTotp } from './totp.util.js';
 import type { RolUsuario } from '../generated/prisma/client.js';
 
 const LONGITUD_MINIMA_CONTRASENA = 8;
@@ -29,17 +30,120 @@ export class AuthService {
     private readonly eventos: EventosService,
   ) {}
 
-  /** Valida credenciales y devuelve un token de acceso. No revela si el correo existe. */
-  async iniciarSesion(correo: string, contrasena: string): Promise<{ acceso: string }> {
+  /** Valida credenciales (y TOTP si MFA está activo) y devuelve un token de acceso. */
+  async iniciarSesion(
+    correo: string,
+    contrasena: string,
+    codigoMfa?: string,
+  ): Promise<{ acceso: string } | { requiereMfa: true }> {
     if (typeof correo !== 'string' || typeof contrasena !== 'string') {
       throw new BadRequestException('Correo y contraseña son obligatorios');
     }
-    const usuario = await this.prisma.usuario.findUnique({ where: { correo } });
+    const usuario = await this.prisma.usuario.findUnique({ where: { correo: correo.toLowerCase() } });
     const valida = verificarContrasena(contrasena, usuario?.hashContrasena);
     if (!usuario || !usuario.activo || !valida) {
       throw new UnauthorizedException('Credenciales inválidas');
     }
+    if (usuario.mfaHabilitado && usuario.mfaSecreto) {
+      if (!codigoMfa) {
+        return { requiereMfa: true };
+      }
+      if (!verificarTotp(usuario.mfaSecreto, codigoMfa)) {
+        throw new UnauthorizedException('Código MFA inválido');
+      }
+    }
     return { acceso: this.generarToken(usuario.id, usuario.rol, usuario.correo) };
+  }
+
+  /** Registro público de nuevos usuarios con rol mínimo (GERENCIA). */
+  async registrarPublico(datos: {
+    nombre: string;
+    correo: string;
+    contrasena: string;
+  }): Promise<{
+    acceso: string;
+    usuario: { id: number; correo: string; rol: RolUsuario; nombre: string };
+  }> {
+    if (typeof datos?.nombre !== 'string' || datos.nombre.trim().length < 2) {
+      throw new BadRequestException('El nombre es obligatorio (mínimo 2 caracteres)');
+    }
+    const creado = await this.crearUsuario({
+      nombre: datos.nombre.trim(),
+      correo: datos.correo,
+      contrasena: datos.contrasena,
+      rol: 'GERENCIA',
+    });
+    return {
+      acceso: this.generarToken(creado.id, creado.rol, creado.correo),
+      usuario: {
+        id: creado.id,
+        correo: creado.correo,
+        rol: creado.rol,
+        nombre: creado.nombre,
+      },
+    };
+  }
+
+  async obtenerPerfilCompleto(
+    id: number,
+    fallback: { id: number; rol: RolUsuario; correo: string },
+  ): Promise<{ id: number; rol: RolUsuario; correo: string; mfaHabilitado: boolean }> {
+    const u = await this.prisma.usuario.findUnique({
+      where: { id },
+      select: { id: true, rol: true, correo: true, mfaHabilitado: true },
+    });
+    if (!u) return { ...fallback, mfaHabilitado: false };
+    return u;
+  }
+
+  async configurarMfa(id: number): Promise<{ secreto: string; otpauthUrl: string }> {
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id },
+      select: { id: true, correo: true },
+    });
+    if (!usuario) throw new NotFoundException('Usuario no encontrado');
+    const secreto = generarSecretoBase32();
+    await this.prisma.usuario.update({
+      where: { id },
+      data: { mfaSecreto: secreto, mfaHabilitado: false },
+    });
+    return { secreto, otpauthUrl: generarOtpAuthUrl(secreto, usuario.correo) };
+  }
+
+  async activarMfa(id: number, codigo: string): Promise<{ mfaHabilitado: true }> {
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id },
+      select: { id: true, mfaSecreto: true },
+    });
+    if (!usuario?.mfaSecreto) {
+      throw new BadRequestException('Primero debe generar un secreto MFA');
+    }
+    if (!verificarTotp(usuario.mfaSecreto, codigo)) {
+      throw new BadRequestException('El código TOTP de 6 dígitos es inválido');
+    }
+    await this.prisma.usuario.update({
+      where: { id },
+      data: { mfaHabilitado: true },
+    });
+    return { mfaHabilitado: true };
+  }
+
+  async desactivarMfa(id: number, codigo: string): Promise<{ mfaHabilitado: false }> {
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id },
+      select: { id: true, mfaHabilitado: true, mfaSecreto: true },
+    });
+    if (!usuario?.mfaHabilitado || !usuario.mfaSecreto) {
+      throw new BadRequestException('MFA no está habilitado en esta cuenta');
+    }
+    if (!verificarTotp(usuario.mfaSecreto, codigo)) {
+      throw new BadRequestException('El código TOTP de 6 dígitos es inválido');
+    }
+    await this.prisma.usuario.update({
+      where: { id },
+      data: { mfaHabilitado: false, mfaSecreto: null },
+    });
+    return { mfaHabilitado: false };
   }
 
   generarToken(id: number, rol: RolUsuario, correo: string): string {

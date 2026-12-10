@@ -9,7 +9,7 @@ RUN npm install --legacy-peer-deps
 
 COPY apps/web apps/web
 
-ARG VITE_API_URL=http://127.0.0.1:3100
+ARG VITE_API_URL=/api
 ENV VITE_API_URL=$VITE_API_URL
 
 RUN npm run build -w apps/web

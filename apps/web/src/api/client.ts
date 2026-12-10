@@ -2,9 +2,9 @@
  * Cliente HTTP del frontend contra el gateway.
  *
  * - URL base desde `VITE_API_URL` (demo: http://127.0.0.1:3100).
- * - Token JWT en localStorage (clave `netandes-token`), enviado como Bearer.
+ * - Sesión por cookie HttpOnly (`netandes_token`) enviada con `credentials: 'include'`.
  * - Mapeo de errores NestJS a `Error` con mensaje legible.
- * - En 401 borra el token y emite el evento `sessionexpired`.
+ * - En 401 emite el evento `sessionexpired`.
  */
 import type {
   Auditoria,
@@ -27,26 +27,8 @@ import type {
   Usuario,
 } from './types'
 
-export const TOKEN_KEY = 'netandes-token'
-
 const BASE_URL: string =
-  (import.meta.env.VITE_API_URL as string | undefined) || 'http://127.0.0.1:3100'
-
-function leerToken(): string | null {
-  return typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null
-}
-
-export function guardarToken(token: string): void {
-  if (typeof localStorage !== 'undefined') localStorage.setItem(TOKEN_KEY, token)
-}
-
-export function limpiarToken(): void {
-  if (typeof localStorage !== 'undefined') localStorage.removeItem(TOKEN_KEY)
-}
-
-export function hayToken(): boolean {
-  return Boolean(leerToken())
-}
+  (import.meta.env.VITE_API_URL as string | undefined) || '/api'
 
 type Metodo = 'GET' | 'POST' | 'PUT' | 'DELETE'
 
@@ -71,8 +53,6 @@ async function request<T>(
   opciones?: { omitirSesionExpirada?: boolean },
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  const token = leerToken()
-  if (token) headers.Authorization = `Bearer ${token}`
   if (cuerpo !== undefined) headers['Content-Type'] = 'application/json'
 
   let respuesta: Response
@@ -80,6 +60,7 @@ async function request<T>(
     respuesta = await fetch(`${BASE_URL}${ruta}`, {
       method: metodo,
       headers,
+      credentials: 'include',
       body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
     })
   } catch {
@@ -87,7 +68,6 @@ async function request<T>(
   }
 
   if (respuesta.status === 401 && !opciones?.omitirSesionExpirada) {
-    limpiarToken()
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('sessionexpired'))
     throw new Error('Sesión expirada. Inicie sesión nuevamente.')
   }
@@ -112,23 +92,49 @@ function safeJson(texto: string): unknown {
 
 // ─────────────────────────────── Autenticación ───────────────────────────────
 
-export async function login(correo: string, contrasena: string): Promise<{ acceso: string }> {
-  const res = await request<{ acceso: string }>(
+export async function login(
+  correo: string,
+  contrasena: string,
+  codigoMfa?: string,
+): Promise<{ acceso?: string; requiereMfa?: boolean }> {
+  return request<{ acceso?: string; requiereMfa?: boolean }>(
     'POST',
     '/auth/login',
-    { correo, contrasena },
+    { correo, contrasena, ...(codigoMfa ? { codigoMfa } : {}) },
     { omitirSesionExpirada: true },
   )
-  guardarToken(res.acceso)
-  return res
 }
 
-export function logout(): void {
-  limpiarToken()
+export async function registrarCuenta(
+  nombre: string,
+  correo: string,
+  contrasena: string,
+): Promise<{ acceso: string; usuario: { id: number; correo: string; rol: Rol; nombre: string } }> {
+  return request('POST', '/auth/registro', { nombre, correo, contrasena }, { omitirSesionExpirada: true })
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await request('POST', '/auth/logout', undefined, { omitirSesionExpirada: true })
+  } catch {
+    // Best-effort al cerrar sesión
+  }
 }
 
 export async function fetchPerfil(): Promise<Perfil> {
-  return request<Perfil>('GET', '/auth/perfil')
+  return request<Perfil>('GET', '/auth/perfil', undefined, { omitirSesionExpirada: true })
+}
+
+export async function configurarMfa(): Promise<{ secreto: string; otpauthUrl: string }> {
+  return request('POST', '/auth/mfa/configurar')
+}
+
+export async function activarMfa(codigo: string): Promise<{ mfaHabilitado: true }> {
+  return request('POST', '/auth/mfa/activar', { codigo })
+}
+
+export async function desactivarMfa(codigo: string): Promise<{ mfaHabilitado: false }> {
+  return request('POST', '/auth/mfa/desactivar', { codigo })
 }
 
 export async function recuperarContrasena(correo: string): Promise<{ mensaje: string }> {

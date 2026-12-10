@@ -111,6 +111,9 @@
       <span id="gatewayStatus" class="dot"></span>
       <span id="gatewayLabel">cargando…</span>
       <span>|</span>
+      <span>Mailpit:</span>
+      <a href="http://127.0.0.1:8025" target="_blank" rel="noreferrer" style="color: var(--accent); text-decoration: none;">Bandeja (8025)</a>
+      <span>|</span>
       <span>AWS Emulator:</span>
       <span id="emulatorStatus" class="dot"></span>
       <span id="emulatorLabel">cargando…</span>
@@ -158,6 +161,14 @@
           <tbody id="objetosBody"></tbody>
         </table>
       </article>
+    </section>
+
+    <section class="card" id="s3Modal" style="display:none; margin-top:16px;">
+      <h2 style="justify-content:space-between;">
+        <span id="s3ModalTitle" class="mono">Contenido S3</span>
+        <button class="aws-btn" onclick="document.querySelector('#s3Modal').style.display='none'">Cerrar</button>
+      </h2>
+      <div id="s3ModalBody" class="json-view" style="max-height:420px;">Cargando…</div>
     </section>
 
     <div class="footer-note">
@@ -352,17 +363,21 @@
     }
 
     async function verObjeto(bucket, key) {
-      // Reutilizar el cache actual o fetch directo
+      const modal = document.querySelector('#s3Modal');
+      const title = document.querySelector('#s3ModalTitle');
+      const body = document.querySelector('#s3ModalBody');
+      if (!modal || !title || !body) return;
+      title.textContent = `s3://${bucket}/${key}`;
+      body.textContent = 'Cargando…';
+      modal.style.display = 'block';
+      modal.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       try {
-        const res = await fetch(`${API}?force=1`);
+        const res = await fetch(`/api/s3/objeto?bucket=${encodeURIComponent(bucket)}&key=${encodeURIComponent(key)}`);
         const data = await res.json();
-        const obj = data.aws?.objetos?.find(o => o.bucket === bucket && o.key === key);
-        if (obj) {
-          // Para ver el contenido, haríamos un GET al emulador, pero por simplicidad mostramos metadata
-          alert(`Bucket: ${bucket}\nClave: ${key}\nTamaño: ${obj.size} bytes\nModificado: ${formatearFecha(obj.lastModified)}\n\nPara ver el contenido completo, usa el script verificar.mjs o AWS CLI.`);
-        }
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        body.innerHTML = data.esJson ? renderJSON(data.contenido) : escapeHtml(String(data.contenido));
       } catch (e) {
-        console.error(e);
+        body.innerHTML = `<div class="error-msg">${escapeHtml(e.message)}</div>`;
       }
     }
 

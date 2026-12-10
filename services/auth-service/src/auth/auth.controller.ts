@@ -18,8 +18,15 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(200)
-  async login(@Body() cuerpo: { correo: string; contrasena: string }) {
-    return this.servicio.iniciarSesion(cuerpo.correo, cuerpo.contrasena);
+  async login(@Body() cuerpo: { correo: string; contrasena: string; codigoMfa?: string }) {
+    return this.servicio.iniciarSesion(cuerpo.correo, cuerpo.contrasena, cuerpo.codigoMfa);
+  }
+
+  @Public()
+  @Post('registro')
+  @HttpCode(201)
+  async registro(@Body() cuerpo: { nombre: string; correo: string; contrasena: string }) {
+    return this.servicio.registrarPublico(cuerpo);
   }
 
   @Public()
@@ -40,8 +47,26 @@ export class AuthController {
   }
 
   @Get('perfil')
-  obtenerPerfil(@Req() req: PeticionConUsuario): UsuarioAutenticado {
-    return req.user;
+  obtenerPerfil(@Req() req: PeticionConUsuario) {
+    return this.servicio.obtenerPerfilCompleto(req.user.id, req.user);
+  }
+
+  @Post('mfa/configurar')
+  @HttpCode(200)
+  configurarMfa(@Req() req: PeticionConUsuario) {
+    return this.servicio.configurarMfa(req.user.id);
+  }
+
+  @Post('mfa/activar')
+  @HttpCode(200)
+  activarMfa(@Req() req: PeticionConUsuario, @Body() cuerpo: { codigo: string }) {
+    return this.servicio.activarMfa(req.user.id, cuerpo?.codigo ?? '');
+  }
+
+  @Post('mfa/desactivar')
+  @HttpCode(200)
+  desactivarMfa(@Req() req: PeticionConUsuario, @Body() cuerpo: { codigo: string }) {
+    return this.servicio.desactivarMfa(req.user.id, cuerpo?.codigo ?? '');
   }
 
   @Roles('ADMIN')

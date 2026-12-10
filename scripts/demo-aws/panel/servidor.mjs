@@ -24,6 +24,7 @@ const SERVICIOS_ESPERADOS = [
   { nombre: 'notificaciones', puerto: 3003, salud: '/health' },
   { nombre: 'db', puerto: 5432, salud: null },
   { nombre: 'rabbitmq', puerto: 5672, salud: null },
+  { nombre: 'mailpit', puerto: 8025, salud: null },
   { nombre: 'aws-emulator', puerto: 9297, salud: null },
 ];
 
@@ -210,6 +211,30 @@ async function obtenerEstadoAWS() {
   return resultado;
 }
 
+async function leerObjetoS3(bucket, key) {
+  if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_ENDPOINT_URL) {
+    throw new Error('Credenciales del emulador no configuradas');
+  }
+  const { S3Client, GetObjectCommand } = await import('@aws-sdk/client-s3');
+  const s3 = new S3Client({
+    region: process.env.AWS_REGION ?? 'us-east-1',
+    endpoint: process.env.AWS_ENDPOINT_URL,
+    credentials: {
+      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+    },
+    tls: false,
+    forcePathStyle: true,
+  });
+  const resp = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  const texto = await resp.Body.transformToString();
+  try {
+    return { bucket, key, contenido: JSON.parse(texto), esJson: true };
+  } catch {
+    return { bucket, key, contenido: texto, esJson: false };
+  }
+}
+
 async function obtenerHealthWeb() {
   try {
     const res = await fetch(`${WEB_URL}/`, { signal: AbortSignal.timeout(3000) });
@@ -264,6 +289,20 @@ const servidor = createServer(async (req, res) => {
   if (url.pathname === '/api/estado/refresh') {
     const data = await obtenerTodo(true);
     return respuestaJson(res, data);
+  }
+
+  if (url.pathname === '/api/s3/objeto') {
+    const bucket = url.searchParams.get('bucket') ?? '';
+    const key = url.searchParams.get('key') ?? '';
+    if (!bucket || !key) {
+      return respuestaJson(res, { error: 'bucket y key son obligatorios' }, 400);
+    }
+    try {
+      const objeto = await leerObjetoS3(bucket, key);
+      return respuestaJson(res, objeto);
+    } catch (e) {
+      return respuestaJson(res, { error: e.message }, 404);
+    }
   }
 
   // Servir index.html para todo lo demás (SPA simple)

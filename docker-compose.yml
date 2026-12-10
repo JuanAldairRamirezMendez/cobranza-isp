@@ -134,9 +134,10 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://127.0.0.1:${GATEWAY_PORT:-3100}}
+        VITE_API_URL: ${VITE_API_URL:-/api}
     environment:
       PORT: ${WEB_PORT:-8443}
+      API_PROXY_TARGET: ${API_PROXY_TARGET:-http://gateway:3000}
     ports:
       - "${WEB_PORT:-8443}:${WEB_PORT:-8443}"
     depends_on:

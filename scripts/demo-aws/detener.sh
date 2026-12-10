@@ -24,4 +24,12 @@ export JWT_SECRET INTERNO_TOKEN
 
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-cobranza-isp}"
 
+if [ -f .demo-panel.pid ]; then
+  PID_PANEL="$(cat .demo-panel.pid 2>/dev/null || true)"
+  if [ -n "$PID_PANEL" ] && kill -0 "$PID_PANEL" 2>/dev/null; then
+    kill "$PID_PANEL" 2>/dev/null || true
+  fi
+  rm -f .demo-panel.pid
+fi
+
 docker compose --env-file .env -f docker-compose.yml -f infra/compose/docker-compose.demo.yml down

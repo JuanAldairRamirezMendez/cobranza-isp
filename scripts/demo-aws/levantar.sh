@@ -6,6 +6,13 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$RAIZ"
 
+DEMO_FLUJO="${DEMO_FLUJO:-true}"
+for arg in "$@"; do
+  case "$arg" in
+    --sin-datos) DEMO_FLUJO=false ;;
+  esac
+done
+
 for comando in docker curl node; do
   if ! command -v "$comando" >/dev/null 2>&1; then
     echo "Falta el comando '$comando'. Instálalo antes de continuar." >&2
@@ -47,7 +54,7 @@ export GATEWAY_PORT
 export GATEWAY_URL="${GATEWAY_URL:-http://127.0.0.1:${GATEWAY_PORT}}"
 export WEB_PORT="${WEB_PORT:-8443}"
 export WEB_URL="${WEB_URL:-http://127.0.0.1:${WEB_PORT}}"
-export VITE_API_URL="${VITE_API_URL:-${GATEWAY_URL}}"
+export VITE_API_URL="${VITE_API_URL:-/api}"
 
 COMPOSE=(docker compose --env-file .env -f docker-compose.yml -f infra/compose/docker-compose.demo.yml)
 DIR_EMULADOR="$HOME/.aws/emulator/9297"
@@ -98,7 +105,7 @@ echo "==> Aprovisionando S3, SES y Secrets Manager"
 node scripts/demo-aws/aprovisionar.mjs
 
 echo "==> Construyendo y arrancando el stack de la aplicación"
-"${COMPOSE[@]}" up -d --build db rabbitmq auth clientes cobranza notificaciones gateway web aws-emulator
+"${COMPOSE[@]}" up -d --build db rabbitmq auth clientes cobranza notificaciones gateway web mailpit aws-emulator
 
 echo "==> Esperando al gateway"
 for intento in $(seq 1 180); do
@@ -139,16 +146,44 @@ for servicio in auth clientes cobranza notificaciones gateway web; do
   esperar_servicio_saludable "$servicio"
 done
 
-echo "==> Ejecutando el flujo de negocio"
-node scripts/demo-aws/flujo-demo.mjs
+if [ "$DEMO_FLUJO" = "true" ]; then
+  echo "==> Ejecutando el flujo de negocio"
+  node scripts/demo-aws/flujo-demo.mjs
 
-echo
-echo "==> Evidencia en AWS Emulator"
-node scripts/demo-aws/verificar.mjs
+  echo
+  echo "==> Evidencia en AWS Emulator"
+  node scripts/demo-aws/verificar.mjs
+else
+  echo "==> Modo limpio (--sin-datos): se omite la carga de datos ficticios."
+fi
+
+DEMO_PANEL_PORT="${DEMO_PANEL_PORT:-8090}"
+export DEMO_PANEL_PORT
+if [ -f .demo-panel.pid ]; then
+  PID_ANTIGUO="$(cat .demo-panel.pid 2>/dev/null || true)"
+  if [ -n "$PID_ANTIGUO" ] && kill -0 "$PID_ANTIGUO" 2>/dev/null; then
+    kill "$PID_ANTIGUO" 2>/dev/null || true
+    sleep 1
+  fi
+  rm -f .demo-panel.pid
+fi
+
+echo "==> Iniciando panel de demostración AWS en segundo plano"
+nohup bash scripts/demo-aws/panel.sh > .demo-panel.log 2>&1 &
+echo $! > .demo-panel.pid
+for intento in $(seq 1 15); do
+  if curl -fsS "http://127.0.0.1:${DEMO_PANEL_PORT}/" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
 
 echo
 echo "Demo lista."
-echo "  Frontend: ${WEB_URL}"
-echo "  Gateway:  ${GATEWAY_URL}/health"
-echo "  Emulador: https://127.0.0.1:9297"
-echo "  Detener:  ./scripts/demo-aws/detener.sh"
+echo "  Frontend:  ${WEB_URL}"
+echo "  Panel AWS: http://127.0.0.1:${DEMO_PANEL_PORT}"
+echo "  Gateway:   ${GATEWAY_URL}/health"
+echo "  Mailpit:   http://127.0.0.1:8025"
+echo "  RabbitMQ:  http://127.0.0.1:15672"
+echo "  Emulador:  https://127.0.0.1:9297"
+echo "  Detener:   npm run demo:down (o ./scripts/demo-aws/detener.sh)"

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Button, Field, Icon, cx } from '../ui'
 import { definirContrasena, recuperarContrasena } from '../api'
 
-type Modo = 'login' | 'recover' | 'reset'
+type Modo = 'login' | 'register' | 'recover' | 'reset'
 
 function tokenDeUrl(): string {
   if (typeof window === 'undefined') return ''
@@ -19,19 +19,29 @@ function limpiarTokenDeUrl(): void {
 
 export default function Auth({
   onLogin,
+  onRegister,
 }: {
-  onLogin: (correo: string, contrasena: string) => Promise<void>
+  onLogin: (correo: string, contrasena: string, codigoMfa?: string) => Promise<{ requiereMfa?: boolean }>
+  onRegister: (nombre: string, correo: string, contrasena: string) => Promise<void>
 }) {
   const tokenUrl = useMemo(tokenDeUrl, [])
   const [modo, setModo] = useState<Modo>(tokenUrl ? 'reset' : 'login')
+  const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
   const [pass, setPass] = useState('')
   const [pass2, setPass2] = useState('')
+  const [codigoMfa, setCodigoMfa] = useState('')
+  const [requiereMfa, setRequiereMfa] = useState(false)
   const [token, setToken] = useState(tokenUrl)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
+
+  const nErr =
+    modo === 'register' && nombre.trim().length < 2
+      ? 'Ingrese su nombre completo (mínimo 2 caracteres).'
+      : ''
 
   const eErr = !email
     ? 'Ingrese su correo corporativo.'
@@ -64,11 +74,32 @@ export default function Auth({
 
     if (modo === 'login') {
       if (eErr || pErr) return
+      if (requiereMfa && !/^\d{6}$/.test(codigoMfa.trim())) {
+        setError('Ingrese el código de 6 dígitos de su autenticador.')
+        return
+      }
       setBusy(true)
       try {
-        await onLogin(email.trim(), pass)
+        const res = await onLogin(email.trim(), pass, requiereMfa ? codigoMfa.trim() : undefined)
+        if (res?.requiereMfa) {
+          setRequiereMfa(true)
+          setTouched(false)
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'No se pudo iniciar sesión.')
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+
+    if (modo === 'register') {
+      if (nErr || eErr || pErr) return
+      setBusy(true)
+      try {
+        await onRegister(nombre.trim(), email.trim(), pass)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'No se pudo registrar la cuenta.')
       } finally {
         setBusy(false)
       }
@@ -109,16 +140,24 @@ export default function Auth({
 
   const titulo =
     modo === 'login'
-      ? 'Bienvenido de nuevo'
-      : modo === 'recover'
-        ? 'Recuperar contraseña'
-        : 'Definir nueva contraseña'
+      ? requiereMfa
+        ? 'Verificación en dos pasos'
+        : 'Bienvenido de nuevo'
+      : modo === 'register'
+        ? 'Crear cuenta'
+        : modo === 'recover'
+          ? 'Recuperar contraseña'
+          : 'Definir nueva contraseña'
   const subtitulo =
     modo === 'login'
-      ? 'Ingrese con su cuenta corporativa.'
-      : modo === 'recover'
-        ? 'Le enviaremos un enlace si el correo está registrado.'
-        : 'Elija una nueva contraseña de al menos 8 caracteres.'
+      ? requiereMfa
+        ? 'Ingrese el código de 6 dígitos de su aplicación autenticadora.'
+        : 'Ingrese con su cuenta corporativa.'
+      : modo === 'register'
+        ? 'Registro público con rol inicial de consulta (Gerencia).'
+        : modo === 'recover'
+          ? 'Le enviaremos un enlace si el correo está registrado.'
+          : 'Elija una nueva contraseña de al menos 8 caracteres.'
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
@@ -178,6 +217,18 @@ export default function Auth({
             </Button>
           ) : (
             <form onSubmit={submit} noValidate className="space-y-4">
+              {modo === 'register' && (
+                <Field
+                  label="Nombre completo"
+                  placeholder="Ana Torres"
+                  value={nombre}
+                  onChange={(e) => setNombre(e.target.value)}
+                  error={touched ? nErr : ''}
+                  ok={!nErr && nombre.trim().length >= 2}
+                  required
+                  autoComplete="name"
+                />
+              )}
               {modo !== 'reset' && (
                 <Field
                   label="Correo electrónico"
@@ -191,16 +242,37 @@ export default function Auth({
                   autoComplete="email"
                 />
               )}
-              {modo === 'login' && (
+              {(modo === 'login' || modo === 'register') && (
                 <Field
                   label="Contraseña"
                   type="password"
-                  placeholder="Su contraseña"
+                  placeholder={modo === 'register' ? 'Mínimo 8 caracteres' : 'Su contraseña'}
                   value={pass}
                   onChange={(e) => setPass(e.target.value)}
                   error={touched ? pErr : ''}
                   required
-                  autoComplete="current-password"
+                  autoComplete={modo === 'register' ? 'new-password' : 'current-password'}
+                />
+              )}
+              {modo === 'register' && (
+                <Field
+                  label="Repetir contraseña"
+                  type="password"
+                  value={pass2}
+                  onChange={(e) => setPass2(e.target.value)}
+                  error={touched && pass2 && pass !== pass2 ? 'Las contraseñas no coinciden.' : ''}
+                  required
+                  autoComplete="new-password"
+                />
+              )}
+              {modo === 'login' && requiereMfa && (
+                <Field
+                  label="Código MFA (6 dígitos)"
+                  placeholder="123456"
+                  value={codigoMfa}
+                  onChange={(e) => setCodigoMfa(e.target.value)}
+                  required
+                  autoComplete="one-time-code"
                 />
               )}
               {modo === 'reset' && (
@@ -234,24 +306,40 @@ export default function Auth({
                 </>
               )}
               <Button type="submit" loading={busy} className="w-full">
-                {modo === 'login' ? 'Iniciar sesión' : modo === 'recover' ? 'Enviar enlace' : 'Guardar contraseña'}
+                {modo === 'login'
+                  ? requiereMfa
+                    ? 'Verificar código'
+                    : 'Iniciar sesión'
+                  : modo === 'register'
+                    ? 'Crear cuenta'
+                    : modo === 'recover'
+                      ? 'Enviar enlace'
+                      : 'Guardar contraseña'}
               </Button>
             </form>
           )}
 
-          <div className="mt-5 text-center text-sm">
+          <div className="mt-5 flex flex-wrap justify-center gap-4 text-sm">
             {modo === 'login' && (
-              <button
-                className={cx('font-medium text-primary-fg hover:underline')}
-                onClick={() => { setModo('recover'); setTouched(false); limpiar() }}
-              >
-                ¿Olvidó su contraseña?
-              </button>
+              <>
+                <button
+                  className={cx('font-medium text-primary-fg hover:underline')}
+                  onClick={() => { setModo('recover'); setRequiereMfa(false); setTouched(false); limpiar() }}
+                >
+                  ¿Olvidó su contraseña?
+                </button>
+                <button
+                  className={cx('font-medium text-primary-fg hover:underline')}
+                  onClick={() => { setModo('register'); setRequiereMfa(false); setTouched(false); limpiar() }}
+                >
+                  Crear cuenta
+                </button>
+              </>
             )}
             {modo !== 'login' && (
               <button
                 className="font-medium text-primary-fg hover:underline"
-                onClick={() => { setModo('login'); setTouched(false); limpiar() }}
+                onClick={() => { setModo('login'); setRequiereMfa(false); setTouched(false); limpiar() }}
               >
                 Volver a iniciar sesión
               </button>

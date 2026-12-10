@@ -37,6 +37,8 @@ model Usuario {
   hashContrasena String      @db.VarChar(255)
   rol            RolUsuario
   activo         Boolean     @default(true)
+  mfaHabilitado  Boolean     @default(false)
+  mfaSecreto     String?     @db.VarChar(64)
   creadoEn       DateTime    @default(now())
   actualizadoEn  DateTime    @updatedAt
 

@@ -1,6 +1,7 @@
 /* Copyright NetAndes Telecom 2026 — Integración de demostración con AWS Emulator */
 
 import { Injectable, Logger } from '@nestjs/common';
+import { createConnection } from 'node:net';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
@@ -111,6 +112,8 @@ export class AwsDemoService {
       `Recordatorio ${recordatorio.id} enviado por SES (${messageId}); copia en s3://${configuracion.bucket}/${clave}`,
     );
 
+    await this.enviarPorSmtpLocal(configuracion.remitente, configuracion.destinatario, asunto, texto);
+
     return { messageId, bucket: configuracion.bucket, clave };
   }
 
@@ -201,7 +204,63 @@ export class AwsDemoService {
     this.registro.log(
       `Correo de recuperación enviado por SES (${messageId}) a ${datos.correo}; copia en s3://${configuracion.bucket}/${clave}`,
     );
+    await this.enviarPorSmtpLocal(configuracion.remitente, datos.correo, asunto, texto);
     return { simulado: false, messageId, bucket: configuracion.bucket, clave };
+  }
+
+  private async enviarPorSmtpLocal(
+    remitente: string,
+    destinatario: string,
+    asunto: string,
+    texto: string,
+  ): Promise<void> {
+    const host = process.env.SMTP_HOST;
+    const puerto = Number(process.env.SMTP_PORT ?? 1025);
+    if (!host) return;
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const socket = createConnection({ host, port: puerto });
+        socket.setTimeout(3000);
+        const comandos = [
+          'EHLO cobranza-isp.local',
+          `MAIL FROM:<${remitente}>`,
+          `RCPT TO:<${destinatario}>`,
+          'DATA',
+          `From: <${remitente}>\r\nTo: <${destinatario}>\r\nSubject: ${asunto}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${texto}\r\n.`,
+          'QUIT',
+        ];
+        let paso = 0;
+        let buffer = '';
+        socket.on('data', (chunk) => {
+          buffer += chunk.toString('utf8');
+          if (!/\r\n$/.test(buffer)) return;
+          const lineas = buffer.trim().split('\r\n');
+          const ultima = lineas[lineas.length - 1] ?? '';
+          if (/^\d{3}-/.test(ultima)) return;
+          buffer = '';
+          const codigo = Number(ultima.slice(0, 3));
+          if (codigo >= 400) {
+            socket.destroy();
+            reject(new Error(`SMTP ${ultima}`));
+            return;
+          }
+          if (paso < comandos.length) {
+            socket.write(`${comandos[paso++]}\r\n`);
+          } else {
+            socket.end();
+            resolve();
+          }
+        });
+        socket.on('timeout', () => {
+          socket.destroy();
+          reject(new Error('SMTP timeout'));
+        });
+        socket.on('error', reject);
+      });
+    } catch (error) {
+      this.registro.warn(`No se pudo entregar copia a SMTP local (${host}:${puerto}): ${this.mensajeError(error)}`);
+    }
   }
 
   private async subirJson(clave: string, contenido: unknown): Promise<void> {

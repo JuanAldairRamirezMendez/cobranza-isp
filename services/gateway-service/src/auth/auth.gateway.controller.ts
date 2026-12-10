@@ -12,13 +12,26 @@ import {
   Headers,
   Inject,
   Req,
+  Res,
 } from '@nestjs/common';
 import { ProxyHttpService } from '../comun/proxy-http.service.js';
 import { Public } from '../auth/public.decorator.js';
 import { Roles } from '../auth/roles.decorator.js';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 
 const BASE = 'AUTH_SERVICE_URL';
+const COOKIE_SESION = 'netandes_token';
+
+function fijarCookieSesion(res: Response, req: Request | undefined, token: string): void {
+  const esHttps = req?.secure || req?.headers['x-forwarded-proto'] === 'https';
+  res.cookie(COOKIE_SESION, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: Boolean(esHttps),
+    path: '/',
+    maxAge: 3600 * 1000,
+  });
+}
 
 @Controller('auth')
 export class AuthGatewayController {
@@ -28,11 +41,91 @@ export class AuthGatewayController {
   @Post('login')
   @HttpCode(200)
   async login(
-    @Body() cuerpo: { correo: string; contrasena: string },
+    @Body() cuerpo: { correo: string; contrasena: string; codigoMfa?: string },
+    @Headers('authorization') autorizacion: string | undefined,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const resp = (await this.proxy.solicitar(BASE, '/auth/login', {
+      method: 'POST',
+      body: cuerpo,
+      autorizacion,
+      correlationId: req?.correlationId,
+    })) as { acceso?: string; requiereMfa?: boolean };
+    if (resp?.acceso) {
+      fijarCookieSesion(res, req, resp.acceso);
+    }
+    return resp;
+  }
+
+  @Public()
+  @Post('registro')
+  @HttpCode(201)
+  async registro(
+    @Body() cuerpo: { nombre: string; correo: string; contrasena: string },
+    @Headers('authorization') autorizacion: string | undefined,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const resp = (await this.proxy.solicitar(BASE, '/auth/registro', {
+      method: 'POST',
+      body: cuerpo,
+      autorizacion,
+      correlationId: req?.correlationId,
+    })) as { acceso?: string };
+    if (resp?.acceso) {
+      fijarCookieSesion(res, req, resp.acceso);
+    }
+    return resp;
+  }
+
+  @Public()
+  @Post('logout')
+  @HttpCode(200)
+  logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const esHttps = req?.secure || req?.headers['x-forwarded-proto'] === 'https';
+    res.clearCookie(COOKIE_SESION, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: Boolean(esHttps),
+      path: '/',
+    });
+    return { ok: true };
+  }
+
+  @Post('mfa/configurar')
+  @HttpCode(200)
+  async configurarMfa(@Headers('authorization') autorizacion?: string, @Req() req?: Request) {
+    return this.proxy.solicitar(BASE, '/auth/mfa/configurar', {
+      method: 'POST',
+      autorizacion,
+      correlationId: req?.correlationId,
+    });
+  }
+
+  @Post('mfa/activar')
+  @HttpCode(200)
+  async activarMfa(
+    @Body() cuerpo: { codigo: string },
     @Headers('authorization') autorizacion?: string,
     @Req() req?: Request,
   ) {
-    return this.proxy.solicitar(BASE, '/auth/login', {
+    return this.proxy.solicitar(BASE, '/auth/mfa/activar', {
+      method: 'POST',
+      body: cuerpo,
+      autorizacion,
+      correlationId: req?.correlationId,
+    });
+  }
+
+  @Post('mfa/desactivar')
+  @HttpCode(200)
+  async desactivarMfa(
+    @Body() cuerpo: { codigo: string },
+    @Headers('authorization') autorizacion?: string,
+    @Req() req?: Request,
+  ) {
+    return this.proxy.solicitar(BASE, '/auth/mfa/desactivar', {
       method: 'POST',
       body: cuerpo,
       autorizacion,

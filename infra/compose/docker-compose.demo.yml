@@ -20,6 +20,12 @@ services:
     mem_limit: 2g
     memswap_limit: 2g
 
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
   notificaciones:
     environment:
       DEMO_AWS: "true"
@@ -27,6 +33,8 @@ services:
       DEMO_SES_FROM: ${DEMO_SES_FROM:-notificaciones@netandes.pe}
       DEMO_EMAIL_TO: ${DEMO_EMAIL_TO:-profesor@netandes.pe}
       DEMO_SECRET_ID: ${DEMO_SECRET_ID:-cobranza/demo/aws}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
       AWS_ENDPOINT_URL: https://aws-emulator:9297
       AWS_REGION: us-east-1
       AWS_DEFAULT_REGION: us-east-1
@@ -43,4 +51,6 @@ services:
       rabbitmq:
         condition: service_healthy
       aws-emulator:
+        condition: service_started
+      mailpit:
         condition: service_started
