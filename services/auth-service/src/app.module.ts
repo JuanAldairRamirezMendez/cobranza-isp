@@ -7,6 +7,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { SaludModule } from './salud/salud.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { RolesModule } from './roles/roles.module.js';
+import { EventosModule } from './eventos/eventos.module.js';
 
 @Module({
   imports: [
@@ -15,6 +16,13 @@ import { RolesModule } from './roles/roles.module.js';
         level: process.env.NODE_ENV !== 'production' ? 'debug' : 'info',
         transport: process.env.NODE_ENV !== 'production' ? { target: 'pino-pretty' } : undefined,
       },
-    }),ConfigModule, PrismaModule, SaludModule, AuthModule, RolesModule],
+    }),
+    ConfigModule,
+    PrismaModule,
+    SaludModule,
+    AuthModule,
+    RolesModule,
+    EventosModule,
+  ],
 })
 export class AppModule {}

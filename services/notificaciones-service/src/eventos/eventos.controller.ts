@@ -10,6 +10,7 @@ import {
   CobroGeneradoDatos,
   PagoRegistradoDatos,
   CobroVencidoDatos,
+  CorreoRecuperarContrasenaDatos,
 } from '@cobranza/eventos';
 
 @Controller()
@@ -92,6 +93,17 @@ export class EventosController {
         evento.datos.tipo,
         evento.datos.fechaVencimiento,
       );
+    });
+  }
+
+  @EventPattern(EventoTipo.CORREO_RECUPERAR_CONTRASENA)
+  async manejarCorreoRecuperarContrasena(
+    @Payload() evento: { id?: string; tipo: string; datos: CorreoRecuperarContrasenaDatos },
+    @Ctx() _context: unknown,
+  ) {
+    console.log(`[Eventos] CorreoRecuperarContrasena recibido para ${evento.datos.correo}`);
+    await this.procesarSiNoDuplicado(evento, async () => {
+      await this.notificaciones.registrarCorreoRecuperacion(evento.datos);
     });
   }
 }

@@ -21,7 +21,7 @@ RUN npm ci
 COPY . .
 
 # El build del servicio ejecuta: prisma generate -> nest build -> copy-generated.
-RUN npm run build -w @cobranza/comun && npm run build -w services/auth-service
+RUN npm run build -w @cobranza/comun && npm run build -w @cobranza/eventos && npm run build -w services/auth-service
 
 # ---- Etapa 2: imagen final ----
 FROM node:22-alpine AS runtime
@@ -35,6 +35,8 @@ COPY --from=build /app/services/auth-service/prisma ./prisma
 COPY --from=build /app/services/auth-service/prisma.config.ts ./prisma.config.ts
 COPY --from=build /app/packages/comun/package.json ./packages/comun/package.json
 COPY --from=build /app/packages/comun/dist ./packages/comun/dist
+COPY --from=build /app/packages/eventos/package.json ./packages/eventos/package.json
+COPY --from=build /app/packages/eventos/dist ./packages/eventos/dist
 
 # Ejecutar sin privilegios de root.
 USER node

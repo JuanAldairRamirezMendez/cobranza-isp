@@ -18,6 +18,9 @@ export class ConfigService {
     }
     this.config['JWT_SECRET'] = secreto;
     this.config['JWT_EXPIRES_IN'] = process.env.JWT_EXPIRES_IN || '1h';
+    // Base del panel para construir el enlace de recuperación (sin barra final).
+    this.config['FRONTED_URL'] = process.env.FRONTED_URL || 'http://localhost:8090';
+    this.config['RABBITMQ_URL'] = process.env.RABBITMQ_URL || 'amqp://guest:guest@localhost:5672';
   }
 
   obtener(key: string): string {

@@ -12,7 +12,7 @@
   "scripts": {
     "build:comun": "npm run build -w @cobranza/comun",
     "build:eventos": "npm run build -w @cobranza/eventos",
-    "build:auth": "npm run build -w services/auth-service",
+    "build:auth": "npm run build -w @cobranza/eventos && npm run build -w services/auth-service",
     "build:clientes": "npm run build -w @cobranza/eventos && npm run build -w services/clientes-service",
     "build:cobranza": "npm run build -w @cobranza/eventos && npm run build -w services/cobranza-service",
     "build:notificaciones": "npm run build -w services/notificaciones-service",

@@ -1,7 +1,7 @@
 /* Copyright NetAndes Telecom 2026 — Notificaciones Service */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { PagoRegistradoDatos } from '@cobranza/eventos';
+import type { PagoRegistradoDatos, CorreoRecuperarContrasenaDatos } from '@cobranza/eventos';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { TipoRecordatorio } from '../generated/prisma/client.js';
 import { AwsDemoService } from '../aws/aws-demo.service.js';
@@ -118,6 +118,23 @@ export class NotificacionesService {
     } catch (error) {
       this.logger.warn(
         `No se pudo registrar el comprobante del pago ${datos.pagoId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  /**
+   * Envía el correo de recuperación de contraseña (SES + copia S3 si la demo
+   * está activa; simulado si no). Es best-effort: un fallo del emulador no
+   * debe tumbar el consumidor del evento.
+   */
+  async registrarCorreoRecuperacion(datos: CorreoRecuperarContrasenaDatos): Promise<void> {
+    try {
+      await this.aws.enviarCorreoRecuperacion(datos);
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo enviar el correo de recuperación para ${datos.correo}: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );

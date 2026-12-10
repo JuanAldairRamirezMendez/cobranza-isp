@@ -1,11 +1,16 @@
 /* Copyright NetAndes Telecom 2026 — Auth E2E Tests */
 
+import { createHash } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { hashearContrasena } from '../src/auth/password.util.js';
+
+function sha256Hex(valor: string): string {
+  return createHash('sha256').update(valor).digest('hex');
+}
 
 describe('Auth Service (e2e)', () => {
   let app: INestApplication;
@@ -34,6 +39,7 @@ describe('Auth Service (e2e)', () => {
   });
 
   beforeEach(async () => {
+    await prisma.recuperacionContrasena.deleteMany();
     await prisma.usuario.deleteMany();
     await crearUsuario('admin@test.pe', 'ADMIN');
     tokenAdmin = await iniciarSesion('admin@test.pe');
@@ -138,5 +144,127 @@ describe('Auth Service (e2e)', () => {
       .expect(201);
     expect(res.body.correo).toBe('admin@test.pe');
     expect(res.body.hashContrasena).toBeUndefined();
+  });
+
+  it('POST /auth/usuarios crea un usuario (ADMIN) y este puede iniciar sesión', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/auth/usuarios')
+      .set('Authorization', `Bearer ${tokenAdmin}`)
+      .send({ correo: 'nuevo@test.pe', contrasena: 'clave-larga-9', rol: 'COBRANZA' })
+      .expect(201);
+    expect(res.body.correo).toBe('nuevo@test.pe');
+    expect(res.body.hashContrasena).toBeUndefined();
+
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo: 'nuevo@test.pe', contrasena: 'clave-larga-9' })
+      .expect(200);
+  });
+
+  it('POST /auth/usuarios responde 403 para un rol no administrador', async () => {
+    await crearUsuario('cobranza@test.pe', 'COBRANZA');
+    const token = await iniciarSesion('cobranza@test.pe');
+    await request(app.getHttpServer())
+      .post('/auth/usuarios')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ correo: 'otro@test.pe', contrasena: 'clave-larga-9', rol: 'AUDITOR' })
+      .expect(403);
+  });
+
+  it('POST /auth/usuarios responde 409 con correo duplicado', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/usuarios')
+      .set('Authorization', `Bearer ${tokenAdmin}`)
+      .send({ correo: 'admin@test.pe', contrasena: 'clave-larga-9', rol: 'GERENCIA' })
+      .expect(409);
+  });
+
+  it('GET /auth/usuarios lista paginado y sin el hash (ADMIN)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/auth/usuarios?page=0&itemsPorPagina=50')
+      .set('Authorization', `Bearer ${tokenAdmin}`)
+      .expect(200);
+    expect(res.body.totalItems).toBeGreaterThanOrEqual(1);
+    expect(res.body.items[0].hashContrasena).toBeUndefined();
+    expect(res.body.pagina).toBe(1);
+  });
+
+  it('PUT /auth/usuarios/:id/contrasena re define la contraseña (ADMIN)', async () => {
+    const admin = await prisma.usuario.findFirst({ where: { correo: 'admin@test.pe' } });
+    await request(app.getHttpServer())
+      .put(`/auth/usuarios/${admin.id}/contrasena`)
+      .set('Authorization', `Bearer ${tokenAdmin}`)
+      .send({ contrasena: 'clave-redefinida-1' })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo: 'admin@test.pe', contrasena: 'clave-redefinida-1' })
+      .expect(200);
+  });
+
+  it('PUT /auth/contrasena cambia la contraseña propia si la actual es correcta', async () => {
+    await request(app.getHttpServer())
+      .put('/auth/contrasena')
+      .set('Authorization', `Bearer ${tokenAdmin}`)
+      .send({ actual: CLAVE, nueva: 'clave-propia-nueva' })
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo: 'admin@test.pe', contrasena: 'clave-propia-nueva' })
+      .expect(200);
+  });
+
+  it('PUT /auth/contrasena rechaza con 401 si la contraseña actual es incorrecta', async () => {
+    await request(app.getHttpServer())
+      .put('/auth/contrasena')
+      .set('Authorization', `Bearer ${tokenAdmin}`)
+      .send({ actual: 'incorrecta', nueva: 'clave-propia-nueva' })
+      .expect(401);
+  });
+
+  it('POST /auth/recuperar-contrasena es público y responde genérico (no revela si existe)', async () => {
+    const resExistente = await request(app.getHttpServer())
+      .post('/auth/recuperar-contrasena')
+      .send({ correo: 'admin@test.pe' })
+      .expect(200);
+    const resInexistente = await request(app.getHttpServer())
+      .post('/auth/recuperar-contrasena')
+      .send({ correo: 'nadie@test.pe' })
+      .expect(200);
+    expect(resExistente.body.mensaje).toBe(resInexistente.body.mensaje);
+  });
+
+  it('POST /auth/definir-contrasena redefine la contraseña con un token válido y lo marca usado', async () => {
+    const token = 'token-e2e-recuperacion';
+    await prisma.recuperacionContrasena.create({
+      data: {
+        correo: 'admin@test.pe',
+        hashToken: sha256Hex(token),
+        expiraEn: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    });
+
+    const res = await request(app.getHttpServer())
+      .post('/auth/definir-contrasena')
+      .send({ token, contrasena: 'clave-recuperada-1' })
+      .expect(200);
+    expect(res.body.mensaje).toContain('redefinida');
+
+    const registro = await prisma.recuperacionContrasena.findUnique({ where: { hashToken: sha256Hex(token) } });
+    expect(registro?.usado).toBe(true);
+
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ correo: 'admin@test.pe', contrasena: 'clave-recuperada-1' })
+      .expect(200);
+  });
+
+  it('POST /auth/definir-contrasena rechaza un token inválido con 400', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/definir-contrasena')
+      .send({ token: 'token-inexistente', contrasena: 'clave-cualquiera-1' })
+      .expect(400);
   });
 });

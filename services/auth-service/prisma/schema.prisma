@@ -17,6 +17,19 @@ enum RolUsuario {
   AUDITOR
 }
 
+/// Token de recuperación de contraseña (uso único, 1 h).
+/// Solo se guarda el sha256 del token; el token en sí vive solo en el enlace.
+model RecuperacionContrasena {
+  id        Int      @id @default(autoincrement())
+  correo    String   @db.VarChar(150)
+  hashToken String   @unique @db.VarChar(64)
+  usado     Boolean  @default(false)
+  creadoEn  DateTime @default(now())
+  expiraEn  DateTime
+
+  @@index([correo])
+}
+
 model Usuario {
   id             Int         @id @default(autoincrement())
   nombre         String      @db.VarChar(150)
