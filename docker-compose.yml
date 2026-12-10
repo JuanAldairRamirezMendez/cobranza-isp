@@ -42,6 +42,7 @@ services:
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_AUTH:-auth}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8443}
       ADMIN_NOMBRE: ${ADMIN_NOMBRE:-Administrador}
       ADMIN_CORREO: ${ADMIN_CORREO:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

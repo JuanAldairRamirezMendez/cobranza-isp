@@ -97,3 +97,5 @@ los mocks son `vi.fn()`. Docs: https://docs.nestjs.com/llms.txt
 - [x] Fase M8: Demo local con AWS Emulator (S3, SESv2 y Secrets Manager en notificaciones-service,
   overlay `infra/compose/docker-compose.demo.yml`, scripts de aprovisionamiento/flujo/verificación y
   `docs/deploy/aws-demo.md`). No requiere cuenta AWS y no altera el despliegue real.
+- [x] Frontend W3–W6 (`apps/web`): configuración de producción, API real contra el gateway, páginas
+  con datos reales y verificación punta a punta. No hay datos mock; MFA se muestra como «No disponible».

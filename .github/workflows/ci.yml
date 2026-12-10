@@ -57,10 +57,11 @@ jobs:
           npx prisma generate --schema services/notificaciones-service/prisma/schema.prisma
           npx prisma generate --schema services/gateway-service/prisma/schema.prisma
 
-      - name: Build (eventos + auth + clientes + cobranza + notificaciones + gateway)
+      - name: Build (eventos + auth + clientes + cobranza + notificaciones + gateway + web)
         run: |
           npm run build:comun
           npm run build:all
+          npm run build -w apps/web
 
       - name: Prisma validate (todos los servicios)
         run: |
@@ -141,6 +142,9 @@ jobs:
 
       - name: Lint (los cinco servicios)
         run: npm run lint:all
+
+      - name: Typecheck frontend
+        run: npx tsc --noEmit -p apps/web/tsconfig.json
 
       - name: Audit de dependencias (registro, sin bloquear)
         if: always()
