@@ -13,6 +13,9 @@ COPY packages/comun/package.json packages/comun/package.json
 COPY packages/eventos/package.json packages/eventos/package.json
 
 RUN npm ci
+# El hoisting de npm puede no crear el node_modules del workspace (todo hoisted a raíz).
+# Se garantiza el directorio para que el COPY de la etapa final no falle.
+RUN mkdir -p services/clientes-service/node_modules
 
 COPY . .
 
