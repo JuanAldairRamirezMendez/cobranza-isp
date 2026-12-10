@@ -160,7 +160,7 @@ cobranza-isp/
 
 | Acción | Comando |
 |--------|---------|
-| **Tests unitarios todos los workspaces** | `npm run test:unit` |
+| **Tests unitarios (por servicio)** | `npm run test:auth` / `test:clientes` / `test:cobranza` / `test:notificaciones` / `test:gateway` |
 | **Tests e2e (requiere DB en 5435)** | `npm run test:e2e` |
 | **Lint (ESLint + Prettier)** | `npm run lint:all` |
 | **Build todos los workspaces** | `npm run build:all` |

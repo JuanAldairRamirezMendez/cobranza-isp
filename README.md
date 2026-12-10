@@ -179,7 +179,6 @@ npm run lint:all
 npm run build:all
 
 # Tests unitarios (Vitest)
-npm run test:unit           # todos
 npm run test:auth
 npm run test:clientes
 npm run test:cobranza

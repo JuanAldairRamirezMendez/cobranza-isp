@@ -72,13 +72,11 @@ jobs:
 
       - name: Pruebas unitarias
         run: |
-          set +e
-          npm run test:auth 2>/dev/null || true
-          npm run test:clientes 2>/dev/null || true
-          npm run test:cobranza 2>/dev/null || true
-          npm run test:notificaciones 2>/dev/null || true
-          npm run test:gateway 2>/dev/null || true
-          set -e
+          npm run test:auth
+          npm run test:clientes
+          npm run test:cobranza
+          npm run test:notificaciones
+          npm run test:gateway
 
       - name: Crear bases lógicas de servicios (e2e)
         run: |
