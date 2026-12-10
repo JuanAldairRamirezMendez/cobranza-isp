@@ -1,0 +1,63 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --primary: #2563eb; --primary-hover: #1d4ed8; --success: #10b981; --warning: #f59e0b; --error: #ef4444; --info: #3b82f6;
+  --background: #f8fafc; --surface: #ffffff; --surface-2: #f1f5f9; --text: #1e293b; --text-secondary: #64748b; --border: #cbd5e1;
+  --success-fg: #047857; --warning-fg: #b45309; --error-fg: #b91c1c; --primary-fg: #1d4ed8;
+  --shadow-sm: 0 1px 2px 0 rgba(0,0,0,.05);
+  --shadow-md: 0 4px 6px -1px rgba(0,0,0,.1), 0 2px 4px -1px rgba(0,0,0,.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -2px rgba(0,0,0,.05);
+}
+.dark {
+  --background: #1e293b; --surface: #334155; --surface-2: #2b3a52; --text: #f8fafc; --text-secondary: #cbd5e1; --border: #475569;
+  --success-fg: #6ee7b7; --warning-fg: #fcd34d; --error-fg: #fca5a5; --primary-fg: #93c5fd;
+}
+
+@theme inline {
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --color-primary: var(--primary); --color-primary-hover: var(--primary-hover);
+  --color-success: var(--success); --color-warning: var(--warning); --color-danger: var(--error); --color-info: var(--info);
+  --color-bg: var(--background); --color-surface: var(--surface); --color-surface2: var(--surface-2);
+  --color-fg: var(--text); --color-muted: var(--text-secondary); --color-line: var(--border);
+  --color-success-fg: var(--success-fg); --color-warning-fg: var(--warning-fg); --color-danger-fg: var(--error-fg); --color-primary-fg: var(--primary-fg);
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px;
+  --shadow-sm: var(--shadow-sm); --shadow-md: var(--shadow-md); --shadow-lg: var(--shadow-lg);
+}
+
+@layer base {
+  html { -webkit-font-smoothing: antialiased; }
+  body { background: var(--background); color: var(--text); font-family: 'Inter', system-ui, sans-serif; font-size: 1rem; transition: background-color .3s ease-out, color .3s ease-out; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  button:not(:disabled) { cursor: pointer; }
+}
+
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes slide-down { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
+@keyframes toast-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+@keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes pulse-dim { 0%,100% { opacity: 1; } 50% { opacity: .92; } }
+@keyframes indeterminate { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+@keyframes pop { 0% { transform: scale(0); } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+@keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes growx { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+.anim-page { animation: fade-up .3s ease-out both; }
+.anim-modal { animation: slide-down .25s ease-out both; }
+.anim-overlay { animation: pulse-dim 3s ease-in-out infinite, fade-up .2s ease-out both; }
+.anim-toast { animation: toast-in .25s ease-out both; }
+.anim-shake { animation: shake .3s ease-out; }
+.anim-pop { animation: pop .25s ease-out both; }
+.anim-bar { transform-origin: bottom; animation: grow .6s ease-out both; }
+.anim-barx { transform-origin: left; animation: growx .6s ease-out both; }
+.skeleton { background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 4px; }
+.indeterminate { animation: indeterminate 1.2s ease-in-out infinite; }
+.flip { perspective: 800px; }
+.flip-inner { transition: transform .4s ease-out; transform-style: preserve-3d; position: relative; }
+.flip-inner.on { transform: rotateY(180deg); }
+.flip-face { backface-visibility: hidden; }
+.flip-back { position: absolute; inset: 0; transform: rotateY(180deg); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

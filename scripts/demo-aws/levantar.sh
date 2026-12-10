@@ -45,6 +45,9 @@ if [ "$GATEWAY_PORT" = "3000" ] && (exec 3<>/dev/tcp/127.0.0.1/3000) 2>/dev/null
 fi
 export GATEWAY_PORT
 export GATEWAY_URL="${GATEWAY_URL:-http://127.0.0.1:${GATEWAY_PORT}}"
+export WEB_PORT="${WEB_PORT:-8443}"
+export WEB_URL="${WEB_URL:-http://127.0.0.1:${WEB_PORT}}"
+export VITE_API_URL="${VITE_API_URL:-${GATEWAY_URL}}"
 
 COMPOSE=(docker compose --env-file .env -f docker-compose.yml -f infra/compose/docker-compose.demo.yml)
 DIR_EMULADOR="$HOME/.aws/emulator/9297"
@@ -95,7 +98,7 @@ echo "==> Aprovisionando S3, SES y Secrets Manager"
 node scripts/demo-aws/aprovisionar.mjs
 
 echo "==> Construyendo y arrancando el stack de la aplicación"
-"${COMPOSE[@]}" up -d --build db rabbitmq auth clientes cobranza notificaciones gateway aws-emulator
+"${COMPOSE[@]}" up -d --build db rabbitmq auth clientes cobranza notificaciones gateway web aws-emulator
 
 echo "==> Esperando al gateway"
 for intento in $(seq 1 180); do
@@ -132,7 +135,7 @@ esperar_servicio_saludable() {
 }
 
 echo "==> Esperando a los servicios internos"
-for servicio in auth clientes cobranza notificaciones; do
+for servicio in auth clientes cobranza notificaciones gateway web; do
   esperar_servicio_saludable "$servicio"
 done
 
@@ -145,6 +148,7 @@ node scripts/demo-aws/verificar.mjs
 
 echo
 echo "Demo lista."
+echo "  Frontend: ${WEB_URL}"
 echo "  Gateway:  ${GATEWAY_URL}/health"
 echo "  Emulador: https://127.0.0.1:9297"
 echo "  Detener:  ./scripts/demo-aws/detener.sh"

@@ -1,7 +1,8 @@
 /**
  * Contratos de eventos del sistema de cobranza ISP (NetAndes Telecom)
  * Sobre estándar: { id, tipo, version, ocurridoEn, correlationId, datos }
- * Sin datos personales innecesarios (nunca DNI ni correo en los eventos).
+ * Sin datos personales innecesarios: nunca DNI; el correo solo viaja en
+ * `CorreoRecuperarContrasena` (destinatario indispensable, ver su tipo).
  */
 
 export interface EventoBase {
@@ -66,6 +67,17 @@ export interface RecordatorioRequeridoDatos {
   fechaVencimiento: string; // ISO 8601
 }
 
+/**
+ * Excepción documentada a la regla de "sin datos personales": el correo es
+ * el destinatario indispensable del correo de recuperación y solo auth-service
+ * lo conoce. No se incluye contraseña ni DNI.
+ */
+export interface CorreoRecuperarContrasenaDatos {
+  correo: string;
+  enlace: string; // URL completa con el token
+  expiraEn: string; // ISO 8601
+}
+
 export type EventoDatos =
   | ContratoActivadoDatos
   | ContratoActualizadoDatos
@@ -73,7 +85,8 @@ export type EventoDatos =
   | CobroGeneradoDatos
   | CobroVencidoDatos
   | PagoRegistradoDatos
-  | RecordatorioRequeridoDatos;
+  | RecordatorioRequeridoDatos
+  | CorreoRecuperarContrasenaDatos;
 
 export interface Evento<T extends EventoDatos = EventoDatos> extends EventoBase {
   datos: T;
@@ -88,6 +101,7 @@ export const EventoTipo = {
   COBRO_VENCIDO: 'CobroVencido',
   PAGO_REGISTRADO: 'PagoRegistrado',
   RECORDATORIO_REQUERIDO: 'RecordatorioRequerido',
+  CORREO_RECUPERAR_CONTRASENA: 'CorreoRecuperarContrasena',
 } as const;
 
 export type EventoTipoValor = (typeof EventoTipo)[keyof typeof EventoTipo];

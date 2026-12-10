@@ -42,6 +42,7 @@ services:
       DATABASE_URL: postgresql://${DB_USER:-app}:${DB_PASSWORD}@db:5432/${DB_NAME_AUTH:-auth}
       JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env (mínimo 32 caracteres)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8443}
       ADMIN_NOMBRE: ${ADMIN_NOMBRE:-Administrador}
       ADMIN_CORREO: ${ADMIN_CORREO:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
@@ -126,6 +127,20 @@ services:
       cobranza:
         condition: service_healthy
       notificaciones:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://127.0.0.1:${GATEWAY_PORT:-3100}}
+    environment:
+      PORT: ${WEB_PORT:-8443}
+    ports:
+      - "${WEB_PORT:-8443}:${WEB_PORT:-8443}"
+    depends_on:
+      gateway:
         condition: service_healthy
 
 volumes:

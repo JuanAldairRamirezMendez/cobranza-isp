@@ -4,7 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import type { PagoRegistradoDatos } from '@cobranza/eventos';
+import type { PagoRegistradoDatos, CorreoRecuperarContrasenaDatos } from '@cobranza/eventos';
 
 export type ConfiguracionAwsDemo = {
   bucket: string;
@@ -24,6 +24,13 @@ export type EnvioRecordatorio = {
   messageId: string;
   bucket: string;
   clave: string;
+};
+
+export type EnvioRecuperacion = {
+  simulado: boolean;
+  messageId: string | null;
+  bucket: string | null;
+  clave: string | null;
 };
 
 /**
@@ -137,6 +144,64 @@ export class AwsDemoService {
       );
       return null;
     }
+  }
+
+  /**
+   * Envía el enlace de recuperación de contraseña al correo del usuario.
+   * Best-effort: con DEMO_AWS=false simula; con true usa SES + S3.
+   */
+  async enviarCorreoRecuperacion(datos: CorreoRecuperarContrasenaDatos): Promise<EnvioRecuperacion> {
+    if (!this.activo) {
+      this.registro.log(`[SIMULADO] Correo de recuperación para ${datos.correo} (enlace: ${datos.enlace})`);
+      return { simulado: true, messageId: null, bucket: null, clave: null };
+    }
+
+    const configuracion = await this.obtenerConfiguracion();
+    const asunto = '[NetAndes] Recuperación de contraseña';
+    const texto = [
+      'Hola,',
+      '',
+      'Recibimos la solicitud para recuperar la contraseña de tu cuenta NetAndes.',
+      '',
+      `Haz clic en el siguiente enlace para redefinirla (válido hasta ${datos.expiraEn}):`,
+      datos.enlace,
+      '',
+      'Si no solicitaste esta recuperación, ignora este correo.',
+      '',
+      'Mensaje generado por el servicio de notificaciones (demo con AWS Emulator).',
+    ].join('\n');
+
+    const respuesta = await this.ses().send(
+      new SendEmailCommand({
+        FromEmailAddress: configuracion.remitente,
+        Destination: { ToAddresses: [datos.correo] },
+        Content: {
+          Simple: {
+            Subject: { Data: asunto, Charset: 'UTF-8' },
+            Body: { Text: { Data: texto, Charset: 'UTF-8' } },
+          },
+        },
+      }),
+    );
+
+    const messageId = respuesta.MessageId ?? 'sin-message-id';
+    const clave = `correos/recuperacion-${Date.now()}.json`;
+    await this.subirJson(clave, {
+      tipo: 'CorreoRecuperacion',
+      destinatario: datos.correo,
+      asunto,
+      texto,
+      enlace: datos.enlace,
+      expiraEn: datos.expiraEn,
+      messageId,
+      enviadoEn: new Date().toISOString(),
+      origen: 'notificaciones-service',
+    });
+
+    this.registro.log(
+      `Correo de recuperación enviado por SES (${messageId}) a ${datos.correo}; copia en s3://${configuracion.bucket}/${clave}`,
+    );
+    return { simulado: false, messageId, bucket: configuracion.bucket, clave };
   }
 
   private async subirJson(clave: string, contenido: unknown): Promise<void> {

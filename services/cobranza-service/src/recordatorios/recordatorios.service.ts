@@ -3,6 +3,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ConfigService } from '../config/config.service.js';
 import { EventosService } from '../eventos/eventos.service.js';
 
 export type ResultadoGeneracion = {
@@ -10,7 +11,6 @@ export type ResultadoGeneracion = {
   vencidos: number;
 };
 
-const DIAS_PREVIOS = 3;
 const UN_DIA_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -18,6 +18,9 @@ const UN_DIA_MS = 24 * 60 * 60 * 1000;
  * notificaciones-service: esta tarea solo detecta casos y emite los eventos
  * `RecordatorioRequerido` / `CobroVencido`. La deduplicación final la hace el
  * consumidor (restricción única por cobro y tipo).
+ *
+ * La configuración de umbrales (días previos / mínimo) y el enable/disable
+ * se lee de ConfigRecordatorio (singleton). Si no hay registro, se usa valores por defecto.
  */
 @Injectable()
 export class RecordatoriosService {
@@ -25,8 +28,22 @@ export class RecordatoriosService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly configService: ConfigService,
     private readonly eventos: EventosService,
   ) {}
+
+  private obtenerConfig() {
+    const diasVenc = parseInt(this.configService.obtener('DIAS_VENCIMIENTO_ANTICIPADO'), 10);
+    const diasMin = parseInt(this.configService.obtener('DIAS_MINIMOS_PARA_RECORDATORIO'), 10);
+    const habStr = this.configService.obtener('HABILITADO');
+    const habilitado = habStr === '' ? true : habStr.toLowerCase() === 'true';
+
+    return {
+      diasVencimientoAnticipado: isNaN(diasVenc) ? 3 : diasVenc,
+      diasMinimosParaRecordatorio: isNaN(diasMin) ? 7 : diasMin,
+      habilitado,
+    };
+  }
 
   /** Tarea diaria a la 1am de Lima. No se dispara durante las pruebas. */
   @Cron(CronExpression.EVERY_DAY_AT_1AM, { name: 'cobranza-diaria', timeZone: 'America/Lima' })
@@ -43,13 +60,16 @@ export class RecordatoriosService {
     }
   }
 
-  /**
-   * Emite recordatorios para los cobros que vencen hoy (DIA_VENCIMIENTO) o en
-   * 3 días (PREVIO_3_DIAS) y marca como VENCIDOS los cobros ya pasados.
-   */
+  /** Emite recordatorios para los cobros que vencen hoy o en diasVencimientoAnticipado días. */
   async generarParaFecha(fecha: Date = new Date()): Promise<ResultadoGeneracion> {
+    const cfg = this.obtenerConfig();
+    if (!cfg.habilitado) {
+      this.registro.log('Recordatorios deshabilitados en la configuración global');
+      return { requeridos: 0, vencidos: 0 };
+    }
+
     const diaActual = this.claveDia(fecha);
-    const diaPrevio = this.claveDia(new Date(fecha.getTime() + DIAS_PREVIOS * UN_DIA_MS));
+    const diaPrevio = this.claveDia(new Date(fecha.getTime() + cfg.diasVencimientoAnticipado * UN_DIA_MS));
 
     const cobros = await this.prisma.cobro.findMany({
       where: { estado: { in: ['PENDIENTE', 'PARCIAL'] } },
@@ -67,6 +87,7 @@ export class RecordatoriosService {
       if (!tipo) {
         continue;
       }
+
       await this.eventos.emitirRecordatorioRequerido(
         {
           cobroId: cobro.id,

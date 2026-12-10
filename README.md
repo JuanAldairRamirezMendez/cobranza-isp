@@ -230,7 +230,7 @@ cobranza-isp/
 │   ├── cobranza-service/      # Charges, payments, reminders
 │   └── notificaciones-service/ # Email/S3/SES, RabbitMQ consumer
 ├── apps/
-│   └── web/                   # Frontend Vite/React (work in progress)
+│   └── web/                   # Frontend Vite/React (W3–W6, conectado al gateway)
 ├── packages/                  # Shared libs (@cobranza/*)
 ├── infra/
 │   ├── compose/

@@ -164,6 +164,7 @@ PORT=3002
 DATABASE_URL=postgresql://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/auth
 JWT_SECRET=...
 JWT_EXPIRES_IN=1h
+FRONTEND_URL=https://panel.tudominio.com
 ADMIN_NOMBRE=Administrador
 ADMIN_CORREO=admin@ejemplo.pe
 ADMIN_PASSWORD=<password-inicial-seguro>
