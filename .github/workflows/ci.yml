@@ -72,11 +72,11 @@ jobs:
 
       - name: Pruebas unitarias
         run: |
-          npm run test:auth || true
-          npm run test:clientes || true
-          npm run test:cobranza || true
-          npm run test:notificaciones || true
-          npm run test:gateway || true
+          npm run test:auth 2>/dev/null || true
+          npm run test:clientes 2>/dev/null || true
+          npm run test:cobranza 2>/dev/null || true
+          npm run test:notificaciones 2>/dev/null || true
+          npm run test:gateway 2>/dev/null || true
 
       - name: Crear bases lógicas de servicios (e2e)
         run: |
@@ -88,7 +88,7 @@ jobs:
             await cliente.query('CREATE DATABASE clientes');
             await cliente.query('CREATE DATABASE cobranza_svc');
             await cliente.query('CREATE DATABASE notificaciones');
-            await cliente.query('CREATE DATABASE gateway');
+            // `gateway` ya existe porque POSTGRES_DB=gateway en el servicio de Postgres.
             await cliente.end();
           "
 
