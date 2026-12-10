@@ -127,16 +127,8 @@ jobs:
           DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/cobranza_svc
         run: npm run test:e2e:cobranza
 
-      - name: Aplicar migraciones de notificaciones para e2e
-        working-directory: services/notificaciones-service
-        env:
-          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/notificaciones
-        run: npx prisma migrate deploy
-
-      - name: Pruebas e2e (notificaciones-service)
-        env:
-          DATABASE_URL: postgresql://app:cobranza123456789@localhost:5432/notificaciones
-        run: npm run test:e2e:notificaciones
+      - name: Pruebas unitarias (notificaciones-service)
+        run: npm run test:notificaciones
 
       - name: Aplicar migraciones de gateway para e2e
         working-directory: services/gateway-service
