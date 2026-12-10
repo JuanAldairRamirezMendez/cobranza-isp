@@ -34,7 +34,7 @@
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                           API Gateway (puerto 3100)                         │
+│                           API Gateway (puerto 3000)                         │
 │                    JWT Stateless + Routing + Health Check                   │
 └─────────────────────────────────┬───────────────────────────────────────────┘
                                   │
@@ -42,7 +42,7 @@
         ▼                         ▼                         ▼
 ┌───────────────┐         ┌───────────────┐         ┌───────────────┐
 │  Auth Svc     │         │ Clientes Svc  │         │ Cobranza Svc  │
-│  :3004        │         │ :3005         │         │ :3006         │
+│  :3002        │         │ :3001         │         │ :3005         │
 │  (auth DB)    │         │ (clientes DB) │         │ (cobranza_svc)│
 └───────┬───────┘         └───────┬───────┘         └───────┬───────┘
         │                         │                         │
@@ -66,12 +66,11 @@
 
 | Servicio | Puerto | Base Lógica | Responsabilidad |
 |----------|--------|-------------|-----------------|
-| `gateway-service` | 3100 | `gateway` | Entry point, JWT guard, routing |
-| `auth-service` | 3004 | `auth` | Usuarios, login, roles, JWT |
-| `clientes-service` | 3005 | `clientes` | Planes, clientes, contratos |
-| `cobranza-service` | 3006 | `cobranza_svc` | Cobros, pagos, recordatorios |
+| `gateway-service` | 3000 | `gateway` | Entry point, JWT guard, routing |
+| `auth-service` | 3002 | `auth` | Usuarios, login, roles, JWT |
+| `clientes-service` | 3001 | `clientes` | Planes, clientes, contratos |
+| `cobranza-service` | 3005 | `cobranza_svc` | Cobros, pagos, recordatorios |
 | `notificaciones-service` | 3003 | `notificaciones` | Email (SESv2), S3, consumidor RabbitMQ |
-| `monolito` (legacy) | — | `cobranza` | Proxy temporal (desactivado en M8) |
 
 ---
 
@@ -137,12 +136,12 @@ nohup ./scripts/demo-aws/panel.sh > /tmp/panel.log 2>&1 &
 | Componente | URL | Credenciales / Notas |
 |------------|-----|---------------------|
 | **Panel Visual AWS** | `http://127.0.0.1:8090` | Sin auth, solo localhost |
-| **API Gateway** | `http://127.0.0.1:3100` | Entry point único |
-| **Gateway Health** | `http://127.0.0.1:3100/health` | `{"status":"ok","service":"gateway"}` |
+| **API Gateway** | `http://127.0.0.1:3000` | Entry point único |
+| **Gateway Health** | `http://127.0.0.1:3000/health` | `{"status":"ok","service":"gateway"}` |
 | **RabbitMQ Management** | `http://127.0.0.1:15672` | `guest` / `guest` |
-| **Auth Service** | `http://127.0.0.1:3004/health` | Directo (debug) |
-| **Clientes Service** | `http://127.0.0.1:3005/health` | Directo (debug) |
-| **Cobranza Service** | `http://127.0.0.1:3006/health` | Directo (debug) |
+| **Auth Service** | `http://127.0.0.1:3002/health` | Directo (debug) |
+| **Clientes Service** | `http://127.0.0.1:3001/health` | Directo (debug) |
+| **Cobranza Service** | `http://127.0.0.1:3005/health` | Directo (debug) |
 | **Notificaciones Service** | `http://127.0.0.1:3003/health` | Directo (debug) |
 | **AWS Emulator API** | `https://127.0.0.1:9297` | Requiere SigV4 (usa panel o scripts) |
 | **PostgreSQL** | `127.0.0.1:5433` | `postgres` / `postgres` (5 DB lógicas) |
@@ -161,11 +160,10 @@ npm ci
 docker compose -f docker-compose.yml -f infra/compose/docker-compose.demo.yml up -d
 
 # Desarrollo sin Docker (requiere Postgres 16 y RabbitMQ locales)
-npm run start:dev           # monolito (legacy proxy) en :3000
 npm run start:dev:auth      # auth-service en :3002
 npm run start:dev:clientes  # clientes-service en :3001
 npm run start:dev:cobranza  # cobranza-service en :3005
-npm run start:dev:notif     # notificaciones-service en :3003
+npm run start:dev:notificaciones # notificaciones-service en :3003
 npm run start:dev:gateway   # gateway-service en :3000
 ```
 
@@ -189,7 +187,6 @@ npm run test:notificaciones
 npm run test:gateway
 
 # Tests e2e (requieren DB migrada en puerto 5435)
-npm run test:e2e            # monolito
 npm run test:e2e:auth
 npm run test:e2e:clientes
 npm run test:e2e:cobranza
@@ -207,10 +204,10 @@ npm run test:e2e:gateway
 | Servicio | Dockerfile | Healthcheck | Puerto Interno |
 |----------|------------|-------------|----------------|
 | `gateway` | `services/gateway-service/Dockerfile` | `/health` | 3000 |
-| `auth` | `services/auth-service/Dockerfile` | `/health` | 3000 (fijo 3002 en compose) |
-| `clientes` | `services/clientes-service/Dockerfile` | `/health` | 3000 (fijo 3001) |
-| `cobranza` | `services/cobranza-service/Dockerfile` | `/health` | 3000 (fijo 3005) |
-| `notificaciones` | `services/notificaciones-service/Dockerfile` | `/notificaciones` | 3000 (fijo 3003) |
+| `auth` | `services/auth-service/Dockerfile` | `/health` | 3002 |
+| `clientes` | `services/clientes-service/Dockerfile` | `/health` | 3001 |
+| `cobranza` | `services/cobranza-service/Dockerfile` | `/health` | 3005 |
+| `notificaciones` | `services/notificaciones-service/Dockerfile` | `/health` | 3003 |
 
 **Config clave en Railway:**
 - **Builder:** Dockerfile (contexto raíz del repo)

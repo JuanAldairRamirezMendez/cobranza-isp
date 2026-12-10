@@ -1,6 +1,6 @@
 # ---- Etapa 1: compilar ----
-# Monorepo: se copian los workspaces (monolito, notificaciones-service, packages/eventos)
-# para poder resolver @cobranza/eventos durante el build de notificaciones-service.
+# Monorepo: se copian los package.json de todos los workspaces
+# para poder resolver @cobranza/comun y @cobranza/eventos durante el build.
 FROM node:22-alpine AS build
 WORKDIR /app
 
@@ -43,11 +43,11 @@ COPY --from=build /app/packages/eventos/dist ./packages/eventos/dist
 
 # Ejecutar sin privilegios de root.
 USER node
-EXPOSE 3001
+EXPOSE 3003
 
-# Si /notificaciones no responde, la plataforma reinicia el contenedor.
+# Si /health no responde, la plataforma reinicia el contenedor.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3001)+'/notificaciones').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3003)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # Aplica migraciones pendientes y arranca. DATABASE_URL la inyecta Railway.
 CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]

@@ -73,13 +73,13 @@ Verás: estado de 8 contenedores (todo verde), bucket S3 con objetos, identidade
 
 ### 4.2 Health Checks Rápidos
 ```bash
-# Gateway (punto de entrada único)
-curl -s http://127.0.0.1:3100/health | jq .
+# Gateway (punto de entrada único; la demo usa 3100 si 3000 está ocupado)
+curl -s http://127.0.0.1:3000/health | jq .
 
-# Microservicios directos
-curl -s http://127.0.0.1:3004/health | jq .  # auth
-curl -s http://127.0.0.1:3005/health | jq .  # clientes
-curl -s http://127.0.0.1:3006/health | jq .  # cobranza
+# Microservicios directos (solo en desarrollo nativo: en Docker no se publican al host)
+curl -s http://127.0.0.1:3002/health | jq .  # auth
+curl -s http://127.0.0.1:3001/health | jq .  # clientes
+curl -s http://127.0.0.1:3005/health | jq .  # cobranza
 curl -s http://127.0.0.1:3003/health | jq .  # notificaciones
 ```
 
@@ -90,18 +90,18 @@ Verás colas: `contratos.events`, `cobranza.events`, `notificaciones.events` con
 ### 4.4 Login API y Flujo Completo (cURL)
 ```bash
 # 1. Login → JWT
-TOKEN=$(curl -s -X POST http://127.0.0.1:3100/auth/login \
+TOKEN=$(curl -s -X POST http://127.0.0.1:3000/auth/login \
   -H "Content-Type: application/json" \
   -d '{"correo":"admin@netandes.pe","password":"DemoNetAndes_2026"}' | jq -r .access_token)
 
 # 2. Ver contratos (vía Gateway)
-curl -s http://127.0.0.1:3100/contratos -H "Authorization: Bearer $TOKEN" | jq .
+curl -s http://127.0.0.1:3000/contratos -H "Authorization: Bearer $TOKEN" | jq .
 
 # 3. Ver cobros generados
-curl -s http://127.0.0.1:3100/cobros -H "Authorization: Bearer $TOKEN" | jq .
+curl -s http://127.0.0.1:3000/cobros -H "Authorization: Bearer $TOKEN" | jq .
 
 # 4. Ver recordatorios (notificaciones)
-curl -s http://127.0.0.1:3100/recordatorios -H "Authorization: Bearer $TOKEN" | jq .
+curl -s http://127.0.0.1:3000/recordatorios -H "Authorization: Bearer $TOKEN" | jq .
 
 # 5. Evidencia en AWS Emulator
 node scripts/demo-aws/verificar.mjs
@@ -129,10 +129,10 @@ pkill -f 'servidor.mjs'
 ```
 cobranza-isp/
 ├── services/                 # Microservicios backend (NestJS)
-│   ├── gateway-service/      # Puerto 3100 (entry point)
-│   ├── auth-service/         # Puerto 3004 (usuarios, JWT, roles)
-│   ├── clientes-service/     # Puerto 3005 (planes, clientes, contratos)
-│   ├── cobranza-service/     # Puerto 3006 (cobros, pagos, recordatorios)
+│   ├── gateway-service/      # Puerto 3000 (entry point)
+│   ├── auth-service/         # Puerto 3002 (usuarios, JWT, roles)
+│   ├── clientes-service/     # Puerto 3001 (planes, clientes, contratos)
+│   ├── cobranza-service/     # Puerto 3005 (cobros, pagos, recordatorios)
 │   └── notificaciones-service/ # Puerto 3003 (email/S3/SES, consumer RabbitMQ)
 ├── apps/
 │   └── web/                  # Frontend Vite/React (work in progress)

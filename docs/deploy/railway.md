@@ -12,9 +12,9 @@
 |------------------|------------|------------|----------------|---------------|----------|
 | `gateway-service` | Gateway (punto de entrada) | `services/gateway-service/Dockerfile` | `3000` | — (su schema Prisma no se usa) | **Sí** |
 | `auth-service` | Usuarios, login y roles | `services/auth-service/Dockerfile` | `3002` | `auth` | No |
-| `clientes-service` | Planes, clientes y contratos | `services/clientes-service/Dockerfile` | `3003` | `clientes` | No |
+| `clientes-service` | Planes, clientes y contratos | `services/clientes-service/Dockerfile` | `3001` | `clientes` | No |
 | `cobranza-service` | Cobros, pagos y recordatorios | `services/cobranza-service/Dockerfile` | `3005` | `cobranza_svc` | No |
-| `notificaciones-service` | Consumidor RabbitMQ + recordatorios | `services/notificaciones-service/Dockerfile` | `3001` | `notificaciones` | No |
+| `notificaciones-service` | Consumidor RabbitMQ + recordatorios | `services/notificaciones-service/Dockerfile` | `3003` | `notificaciones` | No |
 | `rabbitmq` | Broker de eventos | imagen oficial | `5672` | — | No |
 | `Postgres` | 5 bases lógicas | plugin de Railway | `5432` | ver abajo | No |
 
@@ -150,9 +150,9 @@ Railway permite referenciar variables de otro servicio con la sintaxis `${{Nombr
 ```
 PORT=3000
 AUTH_SERVICE_URL=http://auth-service.railway.internal:3002
-CLIENTES_SERVICE_URL=http://clientes-service.railway.internal:3003
+CLIENTES_SERVICE_URL=http://clientes-service.railway.internal:3001
 COBRANZA_SERVICE_URL=http://cobranza-service.railway.internal:3005
-NOTIFICACIONES_SERVICE_URL=http://notificaciones-service.railway.internal:3001
+NOTIFICACIONES_SERVICE_URL=http://notificaciones-service.railway.internal:3003
 JWT_SECRET=...
 JWT_EXPIRES_IN=1h
 INTERNO_TOKEN=...
@@ -171,7 +171,7 @@ ADMIN_PASSWORD=<password-inicial-seguro>
 
 #### `clientes-service`
 ```
-PORT=3003
+PORT=3001
 DATABASE_URL=postgresql://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/clientes
 JWT_SECRET=...
 JWT_EXPIRES_IN=1h
@@ -186,13 +186,13 @@ DATABASE_URL=postgresql://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postg
 JWT_SECRET=...
 JWT_EXPIRES_IN=1h
 INTERNO_TOKEN=...
-CLIENTES_SERVICE_URL=http://clientes-service.railway.internal:3003
+CLIENTES_SERVICE_URL=http://clientes-service.railway.internal:3001
 RABBITMQ_URL=amqp://cobranza:<password>@rabbitmq.railway.internal:5672
 ```
 
 #### `notificaciones-service`
 ```
-PORT=3001
+PORT=3003
 DATABASE_URL=postgresql://${{Postgres.PGUSER}}:${{Postgres.PGPASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/notificaciones
 RABBITMQ_URL=amqp://cobranza:<password>@rabbitmq.railway.internal:5672
 ```
@@ -277,9 +277,9 @@ curl -s https://<tu-dominio>.up.railway.app/planes \
 
 En los logs de cada servicio deben aparecer las líneas de arranque:
 - `auth-service`: migraciones aplicadas + escuchando en 3002.
-- `clientes-service`: escuchando en 3003.
+- `clientes-service`: escuchando en 3001.
 - `cobranza-service`: `cobranza-service escuchando en el puerto 3005`.
-- `notificaciones-service`: `Notificaciones Service escuchando en puerto 3001 y consumiendo RabbitMQ`.
+- `notificaciones-service`: `Notificaciones Service escuchando en puerto 3003 y consumiendo RabbitMQ`.
 - `gateway-service`: `API Gateway ejecutándose en puerto 3000`.
 
 Los logs son **JSON estructurados (pino)** en producción.
