@@ -86,3 +86,12 @@ model EventoProcesado {
 
   @@index([procesadoEn])
 }
+
+/// Configuración global de recordatorios (singleton ID = 'global').
+model ConfigRecordatorio {
+  id                          String   @id @default("global")
+  diasVencimientoAnticipado   Int      @default(3)
+  diasMinimosParaRecordatorio Int      @default(7)
+  habilitado                  Boolean  @default(true)
+  actualizadoEn               DateTime @updatedAt
+}

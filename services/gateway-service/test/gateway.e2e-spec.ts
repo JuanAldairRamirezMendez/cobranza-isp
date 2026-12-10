@@ -153,4 +153,100 @@ describe('Gateway E2E', () => {
       .send({});
     expect(res.status).toBe(403);
   });
+
+  // --- Rutas de gestión de usuarios y recuperación de contraseña (auth-service) ---
+
+  async function firmarToken(rol: string) {
+    const jwt = await import('jsonwebtoken');
+    return `Bearer ${jwt.default.sign(
+      { sub: 1, rol, correo: 'admin@andes.net' },
+      'clave_de_pruebas_jwt_minimo_32_caracteres_000',
+      { expiresIn: '1h' },
+    )}`;
+  }
+
+  it('POST /auth/usuarios -> enruta a auth-service (ADMIN)', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/auth/usuarios')
+      .set('Authorization', await firmarToken('ADMIN'))
+      .send({ correo: 'nuevo@test.pe', contrasena: 'clave-larga-1', rol: 'COBRANZA' });
+    expect(res.status).toBe(201);
+    const ultima = stub.llamadas.find((ll) => ll.ruta === '/auth/usuarios' && ll.metodo === 'POST');
+    expect(ultima?.metodo).toBe('POST');
+  });
+
+  it('POST /auth/usuarios con rol no ADMIN -> 403', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/auth/usuarios')
+      .set('Authorization', await firmarToken('AUDITOR'))
+      .send({ correo: 'nuevo@test.pe', contrasena: 'clave-larga-1', rol: 'COBRANZA' });
+    expect(res.status).toBe(403);
+  });
+
+  it('GET /auth/usuarios -> enruta a auth-service con los parámetros de paginación', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/auth/usuarios?page=2&itemsPorPagina=10')
+      .set('Authorization', await firmarToken('ADMIN'));
+    expect(res.status).toBe(200);
+    const ultima = stub.llamadas.find((ll) => ll.ruta === '/auth/usuarios?page=2&itemsPorPagina=10');
+    expect(ultima?.metodo).toBe('GET');
+  });
+
+  it('PUT /auth/usuarios/:id/contrasena -> enruta a auth-service (ADMIN)', async () => {
+    const res = await request(app.getHttpServer())
+      .put('/auth/usuarios/1/contrasena')
+      .set('Authorization', await firmarToken('ADMIN'))
+      .send({ contrasena: 'clave-redefinida-1' });
+    expect(res.status).toBe(200);
+    const ultima = stub.llamadas.find((ll) => ll.ruta === '/auth/usuarios/1/contrasena');
+    expect(ultima?.metodo).toBe('PUT');
+  });
+
+  it('PUT /auth/contrasena -> enruta a auth-service (usuario autenticado)', async () => {
+    const res = await request(app.getHttpServer())
+      .put('/auth/contrasena')
+      .set('Authorization', await firmarToken('COBRANZA'))
+      .send({ actual: 'clave-larga-1', nueva: 'clave-nueva-1' });
+    expect(res.status).toBe(200);
+    const ultima = stub.llamadas.find((ll) => ll.ruta === '/auth/contrasena');
+    expect(ultima?.metodo).toBe('PUT');
+  });
+
+  it('POST /auth/recuperar-contrasena es público y enruta a auth-service', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/auth/recuperar-contrasena')
+      .send({ correo: 'admin@test.pe' });
+    expect(res.status).toBe(200);
+    const ultima = stub.llamadas.find((ll) => ll.ruta === '/auth/recuperar-contrasena');
+    expect(ultima?.metodo).toBe('POST');
+    expect(ultima?.autorizacion).toBeUndefined();
+  });
+
+  it('POST /auth/definir-contrasena es público y enruta a auth-service', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/auth/definir-contrasena')
+      .send({ token: 'token-prueba', contrasena: 'clave-larga-1' });
+    expect(res.status).toBe(200);
+    const ultima = stub.llamadas.find((ll) => ll.ruta === '/auth/definir-contrasena');
+    expect(ultima?.metodo).toBe('POST');
+  });
+
+  it('GET /recordatorios/config -> enruta a cobranza-service', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/recordatorios/config')
+      .set('Authorization', await firmarToken('ADMIN'));
+    expect(res.status).toBe(200);
+    const ultima = stub.llamadas.find((ll) => ll.ruta === '/recordatorios/config');
+    expect(ultima?.metodo).toBe('GET');
+  });
+
+  it('PUT /recordatorios/config -> enruta a cobranza-service', async () => {
+    const res = await request(app.getHttpServer())
+      .put('/recordatorios/config')
+      .set('Authorization', await firmarToken('ADMIN'))
+      .send({ diasVencimientoAnticipado: 4, habilitado: true });
+    expect(res.status).toBe(200);
+    const llamadasPut = stub.llamadas.filter((ll) => ll.ruta === '/recordatorios/config' && ll.metodo === 'PUT');
+    expect(llamadasPut.length).toBeGreaterThan(0);
+  });
 });
